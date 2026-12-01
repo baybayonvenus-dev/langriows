@@ -1,0 +1,242 @@
+<?php
+declare(strict_types=1);
+
+function login_form(array $errors = [], array $old = []): void
+{
+    if (!$errors && ($u = current_user())) redirect(in_array($u['role'], ['staff', 'admin'], true) ? '/admin' : safe_next($_GET['next'] ?? null));
+    view('auth/login', [
+        'title' => 'Log in',
+        'errors' => $errors,
+        'old' => $old,
+        'next' => safe_next($old['next'] ?? $_GET['next'] ?? null),
+    ], 'auth', $errors ? 422 : 200);
+}
+
+function login_submit(): void
+{
+    $email = mb_strtolower(input('email'));
+    $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+    $old = ['email' => $email, 'next' => safe_next($_POST['next'] ?? null)];
+
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || $password === '') {
+        login_form(['form' => 'Enter your email and password.'], $old);
+        return;
+    }
+    [$userId, $error] = check_password($email, $password);
+    if ($error) {
+        login_form(['form' => $error], $old);
+        return;
+    }
+    $profile = q('select is_active, role::text as role from app.profiles where id = ?', [$userId])->fetch();
+    if (!$profile || !$profile['is_active']) {
+        if (!$profile) error_log("Login: no profile row for auth user {$userId}");
+        login_form(['form' => $profile ? 'This account is disabled. Please contact us.' : 'Your account is not set up yet. Please contact us.'], $old);
+        return;
+    }
+    log_in($userId);
+    if ($profile['role'] !== 'passenger') {
+        flash('info', 'Staff account: opening the admin panel.');
+        redirect('/admin');
+    }
+    flash('success', 'Welcome back!');
+    redirect($old['next']);
+}
+
+function register_form(array $errors = [], array $old = []): void
+{
+    if (!$errors && current_user()) redirect('/me');
+    view('auth/register', ['title' => 'Create account', 'errors' => $errors, 'old' => $old], 'auth', $errors ? 422 : 200);
+}
+
+/** PH mobile to 09XXXXXXXXX, or null. */
+function ph_mobile(string $raw): ?string
+{
+    $digits = preg_replace('/\D/', '', $raw);
+    return match (true) {
+        (bool) preg_match('/^09\d{9}$/', $digits) => $digits,
+        (bool) preg_match('/^639\d{9}$/', $digits) => '0' . substr($digits, 2),
+        default => null,
+    };
+}
+
+function register_submit(): void
+{
+    $in = [];
+    foreach (['full_name', 'email', 'mobile', 'password', 'password_confirm'] as $k) $in[$k] = input($k);
+    $in['email'] = mb_strtolower($in['email']);
+    $mobile = ph_mobile($in['mobile']);
+
+    $errors = [];
+    if (mb_strlen($in['full_name']) < 2 || mb_strlen($in['full_name']) > 100) $errors['full_name'] = 'Enter your full name.';
+    if (!filter_var($in['email'], FILTER_VALIDATE_EMAIL)) $errors['email'] = 'Enter a valid email address.';
+    if ($mobile === null) $errors['mobile'] = 'Use a PH mobile number, like 0917 123 4567.';
+    if (strlen($in['password']) < 8 || strlen($in['password']) > 72) $errors['password'] = 'Use 8 to 72 characters.';
+    elseif ($in['password'] !== $in['password_confirm']) $errors['password_confirm'] = 'Passwords do not match.';
+    if (empty($_POST['consent'])) $errors['consent'] = 'Please agree so we can process your bookings.';
+
+    $old = ['full_name' => $in['full_name'], 'email' => $in['email'], 'mobile' => $in['mobile']];
+    if ($errors) {
+        register_form($errors, $old);
+        return;
+    }
+
+    [$status, $res] = supabase_auth('signup', [
+        'email' => $in['email'],
+        'password' => $in['password'],
+        'data' => ['full_name' => $in['full_name'], 'mobile' => $mobile],
+    ]);
+    if ($status === 0 || $status >= 400) {
+        $code = $res['error_code'] ?? '';
+        $message = match (true) {
+            $status === 0 => AUTH_DOWN,
+            $code === 'weak_password' => 'That password is too easy to guess. Mix letters and numbers.',
+            in_array($code, ['user_already_exists', 'email_exists'], true) => 'This email is already registered. Log in instead.',
+            $status === 429 || $code === 'over_email_send_rate_limit' => 'Too many sign-ups right now. Try again in a few minutes.',
+            default => 'We could not create your account. Please try again.',
+        };
+        if ($status !== 0 && !in_array($code, ['weak_password', 'user_already_exists', 'email_exists'], true)) {
+            error_log("Signup failed ({$status}): " . json_encode($res));
+        }
+        register_form(['form' => $message], $old);
+        return;
+    }
+
+    // A session comes back right away only when email confirmation is turned off in Supabase.
+    if (!empty($res['access_token']) && !empty($res['user']['id'])) {
+        log_in($res['user']['id']);
+        flash('success', 'Account created. Welcome aboard!');
+        redirect('/me');
+    }
+    view('auth/check-email', ['title' => 'Check your email', 'email' => $in['email'], 'reason' => 'signup'], 'auth');
+}
+
+const CONFIRM_TYPES = ['email', 'signup', 'recovery'];
+
+function confirm_form(string $error = ''): void
+{
+    $src = $_POST ?: $_GET;
+    $type = in_array($src['type'] ?? '', CONFIRM_TYPES, true) ? $src['type'] : 'email';
+    $hash = is_string($src['token_hash'] ?? null) ? $src['token_hash'] : '';
+    // A button instead of auto-confirming: email scanners open links and would use up the token.
+    view('auth/confirm', ['title' => 'Confirm', 'type' => $type, 'hash' => $hash, 'error' => $error], 'auth', $error ? 422 : 200);
+}
+
+function confirm_submit(): void
+{
+    $type = in_array($_POST['type'] ?? '', CONFIRM_TYPES, true) ? $_POST['type'] : 'email';
+    $hash = input('token_hash');
+    [$status, $res] = $hash !== '' ? supabase_auth('verify', ['type' => $type, 'token_hash' => $hash]) : [400, []];
+
+    if ($status === 0) {
+        confirm_form(AUTH_DOWN);
+        return;
+    }
+    if ($status !== 200 || empty($res['user']['id'])) {
+        confirm_form('This link has expired or was already used. Try again from the start.');
+        return;
+    }
+    log_in($res['user']['id']);
+    if ($type === 'recovery') {
+        $_SESSION['reset_token'] = $res['access_token'] ?? '';
+        $_SESSION['reset_until'] = time() + 900;
+        redirect('/reset-password');
+    }
+    flash('success', 'Email confirmed. Welcome aboard!');
+    redirect('/me');
+}
+
+function forgot_form(): void
+{
+    view('auth/forgot', ['title' => 'Forgot password'], 'auth');
+}
+
+function forgot_submit(): void
+{
+    $email = mb_strtolower(input('email'));
+    if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        [$status] = supabase_auth('recover', ['email' => $email]);
+        if ($status === 0) {
+            flash('error', AUTH_DOWN);
+            redirect('/forgot');
+        }
+    }
+    // Same answer either way, so nobody can test which emails have accounts.
+    view('auth/check-email', ['title' => 'Check your email', 'email' => $email, 'reason' => 'reset'], 'auth');
+}
+
+function reset_form(array $errors = []): void
+{
+    if (!session_ok(false) || empty($_SESSION['reset_token']) || ($_SESSION['reset_until'] ?? 0) < time()) {
+        flash('error', 'Your reset link expired. Ask for a new one.');
+        redirect('/forgot');
+    }
+    view('auth/reset', ['title' => 'New password', 'errors' => $errors], 'auth', $errors ? 422 : 200);
+}
+
+function reset_submit(): void
+{
+    $password = input('password');
+    $errors = [];
+    if (strlen($password) < 8 || strlen($password) > 72) $errors['password'] = 'Use 8 to 72 characters.';
+    elseif ($password !== input('password_confirm')) $errors['password_confirm'] = 'Passwords do not match.';
+    if ($errors || empty($_SESSION['reset_token']) || ($_SESSION['reset_until'] ?? 0) < time()) {
+        reset_form($errors);
+        return;
+    }
+    [$status, $res] = supabase_auth('user', ['password' => $password], 'PUT', $_SESSION['reset_token']);
+    if ($status !== 200) {
+        reset_form(['password' => $status === 0 ? AUTH_DOWN : ($res['msg'] ?? 'Could not save that password. Try another one.')]);
+        return;
+    }
+    unset($_SESSION['reset_token'], $_SESSION['reset_until']);
+    flash('success', 'Password changed.');
+    redirect('/me');
+}
+
+function logout(): void
+{
+    if (session_ok(false)) {
+        session_regenerate_id(true);  // deletes the old session row
+        $_SESSION = [];
+    }
+    flash('success', 'You are logged out.');
+    redirect('/');
+}
+
+// ---------------------------------------------------------------- staff and admin sign-in
+
+function admin_login_form(array $errors = [], array $old = []): void
+{
+    $u = current_user();
+    if (!$errors && $u && in_array($u['role'], ['staff', 'admin'], true)) redirect('/admin');
+    view('auth/admin-login', ['title' => 'Staff sign in', 'errors' => $errors, 'old' => $old,
+        'next' => safe_next($old['next'] ?? $_GET['next'] ?? null, '/admin')], 'auth', $errors ? 422 : 200);
+}
+
+function admin_login_submit(): void
+{
+    $email = mb_strtolower(input('email'));
+    $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+    $old = ['email' => $email, 'next' => safe_next($_POST['next'] ?? null, '/admin')];
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || $password === '') {
+        admin_login_form(['form' => 'Enter your email and password.'], $old);
+        return;
+    }
+    [$userId, $error] = check_password($email, $password);
+    if ($error) {
+        admin_login_form(['form' => $error], $old);
+        return;
+    }
+    $profile = q('select is_active, role::text as role from app.profiles where id = ?', [$userId])->fetch();
+    if (!$profile || !$profile['is_active']) {
+        admin_login_form(['form' => 'This account is disabled.'], $old);
+        return;
+    }
+    if ($profile['role'] === 'passenger') {
+        admin_login_form(['form' => 'This sign-in is for port staff. Passengers log in on the main login page.', 'passenger' => true], $old);
+        return;
+    }
+    log_in($userId);
+    flash('success', 'Signed in.');
+    redirect(str_starts_with($old['next'], '/admin') ? $old['next'] : '/admin');
+}

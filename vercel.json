@@ -1,0 +1,20 @@
+{
+  "functions": {
+    "api/index.php": {
+      "runtime": "vercel-php@0.8.0",
+      "excludeFiles": "{public/vendor/**,public/css/**,public/js/**,db/**,docs/**,tests/**,WS10LANGRIO/**}"
+    }
+  },
+  "regions": ["hnd1"],
+  "outputDirectory": "public",
+  "headers": [
+    {
+      "source": "/(css|js|img|vendor)/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    }
+  ],
+  "routes": [
+    { "handle": "filesystem" },
+    { "src": "/(.*)", "dest": "/api/index.php" }
+  ]
+}

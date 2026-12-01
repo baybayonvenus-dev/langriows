@@ -1,0 +1,6 @@
+.env
+.vercel
+node_modules
+tests/db/node_modules
+# original photos; the site uses the resized copies in public/img
+WS10LANGRIO/
