@@ -7,8 +7,8 @@
 <div class="auth-shell">
   <aside class="auth-aside">
     <picture>
-      <?php /* Photo panel shows from 992px up; this blank source stops phones from downloading the photo. */ ?>
-      <source media="(max-width: 991.98px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+      <?php /* Phones and tablets show the photo as a short banner, so they get the smaller file. */ ?>
+      <source media="(max-width: 991.98px)" srcset="<?= img_url('hero-768.webp') ?>">
       <img src="<?= img_url('hero.webp') ?>" width="1376" height="768" alt="Passenger boat arriving at an island port" decoding="async">
     </picture>
     <div class="auth-aside-card">
