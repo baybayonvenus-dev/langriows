@@ -8,6 +8,7 @@ function input(string $key,string $default=''):string {return is_string($_POST[$
 function redirect(string $url):never {throw new TestRedirect($url);}
 function flash(string $type,string $message):void {$GLOBALS['flash']=[$type,$message];}
 function db_fail_message(Throwable $e):string {return $e->getMessage();}
+function flush_notifications(int $limit=10):void {}
 class Result {
     public function __construct(private mixed $data){}
     function fetch():mixed {return $this->data;}
@@ -45,7 +46,8 @@ run(['action'=>'collect','reference'=>'SC-ABC123','scan_token'=>$review['token']
 check(!$GLOBALS['queries'],'Review is tied to the collector');
 $_SESSION['boarding_scans'][42]=$review;
 run(['action'=>'collect','reference'=>'SC-ABC123','scan_token'=>$review['token'],'cash_received'=>'1']);
-check(count($GLOBALS['queries'])===1 && str_contains($GLOBALS['queries'][0][0],'collect_cash_and_check_in') && $GLOBALS['queries'][0][1]===['SC-ABC123',42,'collector-test',8000],'Confirmation forwards the scanned fare to atomic collection and boarding');
+check(count($GLOBALS['queries'])===2 && str_contains($GLOBALS['queries'][0][0],'collect_cash_and_check_in') && $GLOBALS['queries'][0][1]===['SC-ABC123',42,'collector-test',8000],'Confirmation forwards the scanned fare to atomic collection and boarding');
+check(str_contains($GLOBALS['queries'][1][0],'queue_booking_email') && str_contains($GLOBALS['queries'][1][0],'checked_in'),'After check-in the passenger gets a Checked in notice');
 check(!isset($_SESSION['boarding_scans'][42]),'Successful confirmation consumes the scan review');
 run(['action'=>'collect','reference'=>'SC-ABC123','scan_token'=>$review['token'],'cash_received'=>'1']);
 check(!$GLOBALS['queries'],'Replaying confirmation cannot record a second receipt');

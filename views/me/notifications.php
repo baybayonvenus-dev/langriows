@@ -21,6 +21,9 @@ $unread = count(array_filter($items, fn($n) => $n['read_at'] === null)); ?>
           'trip_cancelled' => $payload['reason'] ?? 'Your reservation was cancelled. Any collected fare will be refunded.',
           'trip_delayed' => isset($payload['new_departure']) ? 'New departure ' . ph_time($payload['new_departure'], 'M j, g:i A') . '.' : '',
           'payment_refunded' => 'The trip was full when your payment arrived.',
+          'booking_confirmed' => 'Show your QR to the collector, then pay cash at the port.',
+          'checked_in' => (!empty($payload['cash_centavos']) ? money($payload['cash_centavos']) . ' cash received. ' : '') . 'Have a safe trip!',
+          'booking_rescheduled' => 'Your QR ticket stays the same.',
           default => '',
       }; ?>
     <a class="notif<?= $n['read_at'] === null ? ' unread' : '' ?>" href="<?= $n['reference'] ? '/me/reservations/' . e($n['reference']) : '#' ?>">

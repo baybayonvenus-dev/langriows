@@ -42,6 +42,8 @@ function confirm_boarding_review(int $tripId, string $actorId): string
     }
     $n = (int) q('select app.collect_cash_and_check_in(?, ?, ?, ?)',
         [$review['reference'], $tripId, $actorId, $review['due']])->fetchColumn();
+    q("select app.queue_booking_email(b.id, 'checked_in', ?::jsonb) from app.bookings b where b.reference = ?",
+        [json_encode(['cash_centavos' => $review['due'], 'passengers' => $n]), $review['reference']]);
     unset($_SESSION['boarding_scans'][$tripId]);
     return $review['reference'] . ": {$n} passenger" . ($n === 1 ? '' : 's') . ' checked in. '
         . ($review['due'] > 0 ? 'Cash received.' : 'Fare already settled.');

@@ -38,85 +38,13 @@ $admin = is_admin($user);
 <div class="row g-4">
   <div class="col-xl-4 order-xl-2">
     <?php if ($open): ?>
-      <section class="a-panel scan-panel">
-        <div class="a-panel-head"><h2><?= icon('qr-code-scan') ?>Collector check-in</h2></div>
-        <form class="p-3" method="post" action="/admin/trips/<?= (int) $trip['id'] ?>" data-scan-form data-jsqr="<?= e(asset('vendor/jsQR.js')) ?>">
-          <?= csrf_field() ?><input type="hidden" name="action" value="scan">
-          <div class="scan-actions">
-            <button class="btn btn-primary" type="button" data-scan-start><?= icon('camera') ?>Scan QR</button>
-            <label class="btn btn-soft scan-upload" for="scan-file"><?= icon('image') ?>Upload photo</label>
-            <input class="visually-hidden" type="file" id="scan-file" accept="image/*" data-scan-file>
-          </div>
-          <div class="scan-box" data-scan-box hidden>
-            <video data-scan-video playsinline muted></video>
-            <span class="scan-frame" aria-hidden="true"></span>
-            <button class="btn btn-light btn-sm scan-stop" type="button" data-scan-stop><?= icon('x-lg') ?>Stop</button>
-          </div>
-          <p class="scan-status" data-scan-status role="status" aria-live="polite"><?= icon('info-circle') ?><span>Scan the passenger's QR ticket, or upload a photo or screenshot of it.</span></p>
-          <div class="scan-or"><span>or type the reference</span></div>
-          <div class="d-flex gap-2">
-            <div class="input-icon flex-fill"><?= icon('upc-scan') ?><input class="form-control text-uppercase" id="scan-ref" name="reference" placeholder="SC-XXXXXX" autocomplete="off" required maxlength="40" aria-label="Booking reference"></div>
-            <button class="btn btn-dark-navy" type="submit"><?= icon('search') ?>Review</button>
-          </div>
-          <ol class="scan-steps"><li class="<?= $scanTicket ? 'done' : 'active' ?>">1 · Scan</li><li class="<?= $scanTicket ? 'active' : '' ?>">2 · Confirm cash</li><li>3 · Check in</li></ol>
-        </form>
-      </section>
-
-      <?php if ($scanTicket && $scanReview): ?>
-      <section class="a-panel mt-3" id="scan-review" aria-labelledby="scan-review-title">
-        <div class="a-panel-head"><h2 id="scan-review-title"><?= icon('ticket-perforated') ?>Ticket scanned</h2><?= pill('green', 'Reserved', 'check-circle') ?></div>
-        <div class="p-3">
-          <strong class="ref ref-lg"><?= e($scanTicket['reference']) ?></strong>
-          <ul class="list-unstyled my-3">
-            <?php foreach ($scanTicket['passengers'] as $p): ?>
-              <li class="mb-2"><strong><?= e($p['full_name']) ?></strong><small class="d-block text-muted"><?= e($p['fare_label']) ?><?= $p['id_number'] ? ' · ID: ' . e($p['id_number']) : '' ?></small></li>
-            <?php endforeach ?>
-          </ul>
-          <div class="d-flex justify-content-between align-items-center border-top pt-3 mb-3"><span>Cash to collect</span><strong class="fs-4"><?= money($scanTicket['due']) ?></strong></div>
-          <form method="post" action="/admin/trips/<?= (int) $trip['id'] ?>">
-            <?= csrf_field() ?><input type="hidden" name="action" value="collect">
-            <input type="hidden" name="reference" value="<?= e($scanTicket['reference']) ?>">
-            <input type="hidden" name="scan_token" value="<?= e($scanReview['token']) ?>">
-            <?php if ($scanTicket['due'] > 0): ?>
-              <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="cash-received" name="cash_received" value="1" required><label class="form-check-label" for="cash-received">I received <?= money($scanTicket['due']) ?> in cash and checked discount IDs.</label></div>
-            <?php else: ?><p class="small text-success">Fare already received. Check passenger details before check-in.</p><?php endif ?>
-            <button class="btn btn-success w-100" type="submit"><?= icon('check2-circle') ?><?= $scanTicket['due'] > 0 ? 'Confirm cash & check in' : 'Check in · fare received' ?></button>
-          </form>
+      <section class="a-panel">
+        <div class="a-panel-head"><h2><?= icon('qr-code-scan') ?>Check-in</h2><span class="small text-muted"><?= max(0, count($manifest) - $boarded - $noShow) ?> waiting</span></div>
+        <div class="p-3 d-grid gap-2">
+          <button class="btn btn-primary btn-lg checkin-btn" type="button" data-bs-toggle="modal" data-bs-target="#scan-modal" data-scan-autostart><?= icon('qr-code-scan') ?><span><strong>Scan ticket</strong><small>Camera, photo or reference</small></span></button>
+          <button class="btn btn-soft btn-lg checkin-btn" type="button" data-bs-toggle="modal" data-bs-target="#walkin-modal"><?= icon('shop') ?><span><strong>Walk-in reservation</strong><small>No booking yet? Reserve here</small></span></button>
+          <ol class="scan-steps mt-1"><li class="active">1 · Scan</li><li>2 · Confirm cash</li><li>3 · Check in</li></ol>
         </div>
-      </section>
-      <?php endif ?>
-
-      <section class="a-panel mt-4">
-        <div class="a-panel-head"><h2><?= icon('shop') ?>Walk-in reservation</h2></div>
-        <form class="p-3 border-bottom" method="get" data-autosubmit>
-          <label class="form-label" for="walkin">Passengers</label>
-          <select class="form-select" id="walkin" name="walkin"><?php for ($i = 1; $i <= min(10, max(1, (int) $trip['seats_left'])); $i++): ?><option<?= $i === $walkPax ? ' selected' : '' ?>><?= $i ?></option><?php endfor ?></select>
-        </form>
-        <form class="p-3" method="post" action="/admin/trips/<?= (int) $trip['id'] ?>" id="bookForm" data-fare="<?= (int) $trip['fare_centavos'] ?>" novalidate>
-          <?= csrf_field() ?><input type="hidden" name="action" value="walkin"><input type="hidden" name="key" value="<?= e($key) ?>"><input type="hidden" name="pax" value="<?= $walkPax ?>">
-          <?php if (isset($errors['form'])): ?><div class="alert alert-danger small"><?= icon('exclamation-octagon') ?> <?= e($errors['form']) ?></div><?php endif ?>
-          <?php for ($i = 0; $i < $walkPax; $i++): $o = $old['p'][$i] ?? []; ?>
-            <div class="walkin-pax">
-              <div class="small fw-bold mb-2"><?= icon('person') ?> Passenger <?= $i + 1 ?></div>
-              <input class="form-control mb-2<?= invalid($errors, "p{$i}.full_name") ?>" name="p[<?= $i ?>][full_name]" placeholder="Full name" value="<?= e($o['full_name'] ?? '') ?>" aria-label="Full name">
-              <?= field_error($errors, "p{$i}.full_name") ?>
-              <div class="d-flex gap-2 mb-2">
-                <select class="form-select<?= invalid($errors, "p{$i}.sex") ?>" name="p[<?= $i ?>][sex]" aria-label="Sex"><option value="">Sex</option><option value="M"<?= ($o['sex'] ?? '') === 'M' ? ' selected' : '' ?>>M</option><option value="F"<?= ($o['sex'] ?? '') === 'F' ? ' selected' : '' ?>>F</option></select>
-                <input class="form-control<?= invalid($errors, "p{$i}.birthdate") ?>" type="date" name="p[<?= $i ?>][birthdate]" value="<?= e($o['birthdate'] ?? '') ?>" aria-label="Birthdate">
-              </div>
-              <div class="d-flex gap-2">
-                <select class="form-select<?= invalid($errors, "p{$i}.fare_type") ?>" name="p[<?= $i ?>][fare_type]" data-fare-select aria-label="Fare type">
-                  <?php foreach ($fares as $f): ?><option value="<?= e($f['code']) ?>" data-discount="<?= e($f['discount_percent']) ?>" data-id="<?= $f['requires_id'] ? '1' : '0' ?>"<?= ($o['fare_type'] ?? 'regular') === $f['code'] ? ' selected' : '' ?>><?= e($f['label']) ?></option><?php endforeach ?>
-                </select>
-                <input class="form-control<?= invalid($errors, "p{$i}.id_number") ?>" name="p[<?= $i ?>][id_number]" placeholder="ID no." value="<?= e($o['id_number'] ?? '') ?>" aria-label="ID number" data-id-input>
-              </div>
-              <?php foreach (['sex', 'birthdate', 'fare_type', 'id_number'] as $k) echo field_error($errors, "p{$i}.{$k}"); ?>
-            </div>
-          <?php endfor ?>
-          <input class="form-control mb-3" name="mobile" type="tel" placeholder="Mobile (optional)" value="<?= e($old['mobile'] ?? '') ?>" aria-label="Mobile">
-          <button class="btn btn-primary w-100" type="submit"><?= icon('ticket-perforated') ?>Reserve · <span data-total><?= money((int) $trip['fare_centavos'] * $walkPax) ?></span></button>
-          <p class="small text-muted mt-2 mb-0">Issue the QR ticket first. The collector scans it before collecting cash.</p>
-        </form>
       </section>
     <?php else: ?>
       <?php $flow = ['scheduled' => ['calendar-check', 'Scheduled'], 'boarding' => ['door-open', 'Boarding'], 'departed' => ['arrow-up-right', 'Departed'], 'arrived' => ['flag', 'Arrived']];
@@ -198,3 +126,120 @@ $admin = is_admin($user);
     </section>
   </div>
 </div>
+
+<?php if ($open): ?>
+<div class="modal fade" id="scan-modal" tabindex="-1" aria-labelledby="scan-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="scan-title"><?= icon('qr-code-scan', 'text-primary') ?> Scan ticket</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <form method="post" action="/admin/trips/<?= (int) $trip['id'] ?>" data-scan-form data-jsqr="<?= e(asset('vendor/jsQR.js')) ?>">
+          <?= csrf_field() ?><input type="hidden" name="action" value="scan">
+          <div class="scan-actions">
+            <button class="btn btn-primary" type="button" data-scan-start><?= icon('camera') ?>Scan QR</button>
+            <label class="btn btn-soft scan-upload" for="scan-file"><?= icon('image') ?>Upload photo</label>
+            <input class="visually-hidden" type="file" id="scan-file" accept="image/*" data-scan-file>
+          </div>
+          <div class="scan-box" data-scan-box hidden>
+            <video data-scan-video playsinline muted></video>
+            <span class="scan-frame" aria-hidden="true"></span>
+            <button class="btn btn-light btn-sm scan-stop" type="button" data-scan-stop><?= icon('x-lg') ?>Stop</button>
+          </div>
+          <p class="scan-status" data-scan-status role="status" aria-live="polite"><?= icon('info-circle') ?><span>Scan the passenger's QR ticket, or upload a photo or screenshot of it.</span></p>
+          <div class="scan-or"><span>or type the reference</span></div>
+          <div class="d-flex gap-2">
+            <div class="input-icon flex-fill"><?= icon('upc-scan') ?><input class="form-control text-uppercase" id="scan-ref" name="reference" placeholder="SC-XXXXXX" autocomplete="off" required maxlength="40" aria-label="Booking reference"></div>
+            <button class="btn btn-dark-navy" type="submit"><?= icon('search') ?>Review</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<?php if ($scanTicket && $scanReview): ?>
+<div class="modal fade" id="review-modal" tabindex="-1" aria-labelledby="review-title" aria-hidden="true" data-open>
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="review-title"><?= icon('ticket-perforated', 'text-primary') ?> Ticket scanned</h2>
+        <span class="ms-auto"><?= pill('green', 'Reserved', 'check-circle') ?></span>
+        <button type="button" class="btn-close ms-2" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div>
+          <strong class="ref ref-lg"><?= e($scanTicket['reference']) ?></strong>
+          <ul class="list-unstyled my-3">
+            <?php foreach ($scanTicket['passengers'] as $p): ?>
+              <li class="mb-2"><strong><?= e($p['full_name']) ?></strong><small class="d-block text-muted"><?= e($p['fare_label']) ?><?= $p['id_number'] ? ' · ID: ' . e($p['id_number']) : '' ?></small></li>
+            <?php endforeach ?>
+          </ul>
+          <div class="d-flex justify-content-between align-items-center border-top pt-3 mb-3"><span>Cash to collect</span><strong class="fs-4"><?= money($scanTicket['due']) ?></strong></div>
+          <form method="post" action="/admin/trips/<?= (int) $trip['id'] ?>">
+            <?= csrf_field() ?><input type="hidden" name="action" value="collect">
+            <input type="hidden" name="reference" value="<?= e($scanTicket['reference']) ?>">
+            <input type="hidden" name="scan_token" value="<?= e($scanReview['token']) ?>">
+            <?php if ($scanTicket['due'] > 0): ?>
+              <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="cash-received" name="cash_received" value="1" required><label class="form-check-label" for="cash-received">I received <?= money($scanTicket['due']) ?> in cash and checked discount IDs.</label></div>
+            <?php else: ?><p class="small text-success">Fare already received. Check passenger details before check-in.</p><?php endif ?>
+            <button class="btn btn-success w-100" type="submit"><?= icon('check2-circle') ?><?= $scanTicket['due'] > 0 ? 'Confirm cash & check in' : 'Check in · fare received' ?></button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<?php endif ?>
+<?php endif ?>
+
+<?php if ($open): ?>
+<div class="modal fade" id="walkin-modal" tabindex="-1" aria-labelledby="walkin-title" aria-hidden="true"<?= isset($_GET['walkin']) || $errors ? ' data-open' : '' ?>>
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title h5" id="walkin-title"><?= icon('shop', 'text-primary') ?> Walk-in reservation</h2>
+          <small class="text-muted"><?= e($trip['origin_name']) ?> → <?= e($trip['destination_name']) ?> · <?= e(ph_time($trip['departure_at'], 'g:i A')) ?> · <?= max(0, (int) $trip['seats_left']) ?> seats left</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <form class="walkin-count" method="get" data-autosubmit>
+          <label class="form-label mb-0" for="walkin"><?= icon('people') ?> Passengers</label>
+          <select class="form-select walkin-select" id="walkin" name="walkin"><?php for ($i = 1; $i <= min(10, max(1, (int) $trip['seats_left'])); $i++): ?><option<?= $i === $walkPax ? ' selected' : '' ?>><?= $i ?></option><?php endfor ?></select>
+        </form>
+        <form method="post" action="/admin/trips/<?= (int) $trip['id'] ?>" id="bookForm" data-fare="<?= (int) $trip['fare_centavos'] ?>" novalidate>
+          <?= csrf_field() ?><input type="hidden" name="action" value="walkin"><input type="hidden" name="key" value="<?= e($key) ?>"><input type="hidden" name="pax" value="<?= $walkPax ?>">
+          <?php if (isset($errors['form'])): ?><div class="alert alert-danger small"><?= icon('exclamation-octagon') ?> <?= e($errors['form']) ?></div><?php endif ?>
+          <?php for ($i = 0; $i < $walkPax; $i++): $o = $old['p'][$i] ?? []; ?>
+            <div class="walkin-pax">
+              <div class="small fw-bold mb-2"><?= icon('person') ?> Passenger <?= $i + 1 ?></div>
+              <input class="form-control mb-2<?= invalid($errors, "p{$i}.full_name") ?>" name="p[<?= $i ?>][full_name]" placeholder="Full name" value="<?= e($o['full_name'] ?? '') ?>" aria-label="Full name">
+              <?= field_error($errors, "p{$i}.full_name") ?>
+              <div class="d-flex gap-2 mb-2">
+                <select class="form-select<?= invalid($errors, "p{$i}.sex") ?>" name="p[<?= $i ?>][sex]" aria-label="Sex"><option value="">Sex</option><option value="M"<?= ($o['sex'] ?? '') === 'M' ? ' selected' : '' ?>>M</option><option value="F"<?= ($o['sex'] ?? '') === 'F' ? ' selected' : '' ?>>F</option></select>
+                <input class="form-control<?= invalid($errors, "p{$i}.birthdate") ?>" type="date" name="p[<?= $i ?>][birthdate]" value="<?= e($o['birthdate'] ?? '') ?>" aria-label="Birthdate">
+              </div>
+              <div class="d-flex gap-2">
+                <select class="form-select<?= invalid($errors, "p{$i}.fare_type") ?>" name="p[<?= $i ?>][fare_type]" data-fare-select aria-label="Fare type">
+                  <?php foreach ($fares as $f): ?><option value="<?= e($f['code']) ?>" data-discount="<?= e($f['discount_percent']) ?>" data-id="<?= $f['requires_id'] ? '1' : '0' ?>"<?= ($o['fare_type'] ?? 'regular') === $f['code'] ? ' selected' : '' ?>><?= e($f['label']) ?></option><?php endforeach ?>
+                </select>
+                <input class="form-control<?= invalid($errors, "p{$i}.id_number") ?>" name="p[<?= $i ?>][id_number]" placeholder="ID no." value="<?= e($o['id_number'] ?? '') ?>" aria-label="ID number" data-id-input>
+              </div>
+              <?php foreach (['sex', 'birthdate', 'fare_type', 'id_number'] as $k) echo field_error($errors, "p{$i}.{$k}"); ?>
+            </div>
+          <?php endfor ?>
+          <input class="form-control mt-3" name="mobile" type="tel" placeholder="Mobile number (optional)" value="<?= e($old['mobile'] ?? '') ?>" aria-label="Mobile">
+        </form>
+      </div>
+      <div class="modal-footer justify-content-between">
+        <small class="text-muted"><?= icon('qr-code') ?> Give the QR ticket, then scan it to collect cash.</small>
+        <button class="btn btn-primary" type="submit" form="bookForm"><?= icon('ticket-perforated') ?>Reserve · <span data-total><?= money((int) $trip['fare_centavos'] * $walkPax) ?></span></button>
+      </div>
+    </div>
+  </div>
+</div>
+<?php endif ?>

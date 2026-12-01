@@ -31,6 +31,7 @@ require ROOT . '/src/boarding.php';
 require ROOT . '/src/PgSessionHandler.php';
 require ROOT . '/src/auth.php';
 require ROOT . '/src/mailer.php';
+require ROOT . '/src/notify.php';
 require ROOT . '/src/paymongo.php';
 
 header('X-Content-Type-Options: nosniff');

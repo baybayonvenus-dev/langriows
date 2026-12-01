@@ -164,24 +164,6 @@ function me_book_form(string $tripId, array $errors = [], array $old = []): void
     ], 'app', $errors ? 422 : 200);
 }
 
-/** Emails the booker their reservation. A failed email is logged and never blocks the booking. */
-function send_booking_email(array $user, string $ref): void
-{
-    $b = load_user_bookings($user['id'], $ref)[0] ?? null;
-    if (!$b || empty($user['email'])) return;
-    $site = rtrim(env('APP_URL') ?? ('https://' . ($_SERVER['HTTP_HOST'] ?? 'localhost')), '/');
-    $when = ph_time($b['departure_at'], 'D, M j, Y · g:i A');
-    send_mail($user['email'], "Reserved: {$b['origin']} → {$b['destination']}, " . ph_time($b['departure_at'], 'M j') . " · {$ref}", [
-        'heading' => 'Your seats are reserved',
-        'intro' => "{$b['origin']} → {$b['destination']} · {$when} · {$b['boat_name']} · {$b['pax_count']} passenger"
-            . ((int) $b['pax_count'] === 1 ? '' : 's') . '. Your booking reference:',
-        'code' => $ref,
-        'button' => ['Open my QR ticket', "{$site}/me/reservations/{$ref}"],
-        'note' => 'Show the QR to the collector at the port, then pay ' . money($b['total_centavos'])
-            . ' in cash. You can cancel within ' . CANCEL_WINDOW_MINUTES . ' minutes after booking, in My Bookings.',
-    ]);
-}
-
 function me_book_submit(string $tripId): void
 {
     $user = require_login();
@@ -202,9 +184,10 @@ function me_book_submit(string $tripId): void
             // book_seats returns the same booking when a form is sent twice; email only the first time.
             if (empty($_SESSION['booking_mailed'][$key])) {
                 $_SESSION['booking_mailed'][$key] = true;
-                send_booking_email($user, $ref);
+                queue_notice($id, 'booking_confirmed');
+                flush_notifications(3);
             }
-            flash('success', 'Seats reserved. We emailed your booking to ' . $user['email'] . '. Show your QR to the collector, then pay cash.');
+            flash('success', 'Seats reserved. Your booking is in Notifications and on its way to ' . $user['email'] . '. Show your QR to the collector, then pay cash.');
             redirect('/me/reservations/' . $ref);
         } catch (PDOException $e) {
             $errors['form'] = db_fail_message($e);
@@ -311,6 +294,7 @@ function my_reservation_cancel(): void
     }
     try {
         $refund = (int) q('select app.cancel_booking(?, ?, ?)', [$b['id'], $user['id'], 'Cancelled by passenger'])->fetchColumn();
+        flush_notifications(3);
         flash('success', $refund > 0
             ? "Booking {$ref} cancelled. Your refund of " . money($refund) . ' is being processed.'
             : "Booking {$ref} cancelled.");
@@ -343,6 +327,7 @@ function me_reschedule_submit(string $ref): void
     try {
         if (!$id) throw new UserError('Booking not found.');
         q('select app.reschedule_booking(?, ?, ?)', [$id, (int) input('trip_id'), $user['id']]);
+        flush_notifications(3);
         flash('success', 'Trip changed. Your ticket is updated.');
         redirect('/me/reservations/' . $ref);
     } catch (Throwable $e) {
@@ -357,12 +342,13 @@ function me_reschedule_submit(string $ref): void
 function notification_meta(string $template): array
 {
     return [
-        'booking_confirmed'   => ['check-circle', 'green', 'Booking confirmed'],
+        'booking_confirmed'   => ['check-circle', 'green', 'Seats reserved'],
         'booking_cancelled'   => ['x-circle', 'red', 'Booking cancelled'],
         'booking_rescheduled' => ['arrow-left-right', 'blue', 'Trip changed'],
         'trip_cancelled'      => ['x-octagon', 'red', 'Trip cancelled by operator'],
         'trip_delayed'        => ['clock-history', 'amber', 'Trip delayed'],
         'payment_refunded'    => ['arrow-counterclockwise', 'violet', 'Payment refunded'],
+        'checked_in'          => ['check2-all', 'green', 'Checked in'],
     ][$template] ?? ['bell', 'blue', 'Update'];
 }
 

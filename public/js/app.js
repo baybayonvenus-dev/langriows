@@ -96,6 +96,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btn && ev.target.method === 'post') setTimeout(() => { btn.disabled = true; }, 0);
   });
 
+  // Dialogs marked data-open (walk-in after changing the passenger count, or with errors) open on load
+  $$('.modal[data-open]').forEach((m) => bootstrap.Modal.getOrCreateInstance(m).show());
+
   // Selects that reload the page (passenger count)
   $$('form[data-autosubmit] select').forEach((s) => s.addEventListener('change', () => s.form.submit()));
 
@@ -152,6 +155,10 @@ document.addEventListener('DOMContentLoaded', () => {
     tick();
     timer = setInterval(tick, 1000);
   });
+
+  // Date strip on phones: start scrolled to the picked day
+  const activeDay = $('.date-strip .date-chip.active');
+  if (activeDay) activeDay.parentElement.scrollLeft = Math.max(0, activeDay.offsetLeft - activeDay.parentElement.offsetLeft - 16);
 
   // QR tickets
   if (window.qrcode) {
@@ -559,5 +566,12 @@ document.addEventListener('DOMContentLoaded', () => {
       if (ref) input.value = ref;
     });
     window.addEventListener('pagehide', stop);
+    // In the Scan ticket dialog: the Scan button opens the camera right away; closing the dialog turns it off
+    const scanModal = scanForm.closest('.modal');
+    scanModal?.addEventListener('shown.bs.modal', (ev) => {
+      if (ev.relatedTarget?.hasAttribute('data-scan-autostart')) $('[data-scan-start]', scanForm).click();
+      else input.focus();
+    });
+    scanModal?.addEventListener('hidden.bs.modal', stop);
   }
 });

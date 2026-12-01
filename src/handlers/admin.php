@@ -24,6 +24,7 @@ const ADMIN_NAV = [
 
 function admin_view(string $name, string $title, string $pageIcon, array $data = [], int $status = 200): void
 {
+    flush_notifications(5);  // catch up on notices left from earlier (for example a big trip cancellation)
     view("admin/{$name}", ['title' => $title, 'pageIcon' => $pageIcon] + $data, 'admin', $status);
 }
 
@@ -41,6 +42,7 @@ function admin_try(callable $fn, string $success, string $back): never
     try {
         $result = $fn();
         flash('success', is_string($result) && $result !== '' ? $result : $success);
+        flush_notifications(10);  // cancellations, delays and check-ins email the passengers
     } catch (Throwable $e) {
         flash('error', ($e instanceof PDOException && $e->getCode() === '23505') ? 'That already exists.' : db_fail_message($e));
     }

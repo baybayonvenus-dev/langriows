@@ -810,6 +810,15 @@ a.a-metric:hover { transform: translateY(-2px); box-shadow: 0 8px 26px rgba(15, 
 .scan-steps li { padding: 4px 10px; border-radius: 99px; background: var(--canvas); color: var(--muted); font-size: .72rem; font-weight: 700; }
 .scan-steps li.active { background: var(--primary-soft); color: var(--primary); }
 .scan-steps li.done { background: var(--green-soft); color: var(--green); }
+.walkin-count { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.walkin-select { width: 96px; }
+.checkin-btn { justify-content: flex-start; gap: 14px; padding: 14px 16px; text-align: left; }
+.checkin-btn > .bi { font-size: 1.5rem; }
+.checkin-btn span { display: flex; flex-direction: column; line-height: 1.25; }
+.checkin-btn strong { font-size: 1rem; }
+.checkin-btn small { font-size: .76rem; font-weight: 600; opacity: .8; }
+#walkin-modal .walkin-pax { margin-bottom: 12px; }
+#walkin-modal .modal-footer small { flex: 1 1 200px; }
 .walkin-pax { padding: 12px; border-radius: 12px; background: var(--canvas); margin-bottom: 10px; }
 .walkin-pax .form-control, .walkin-pax .form-select { padding: 8px 10px; font-size: .86rem; background-color: #fff; }
 .a-msg-list { display: grid; gap: 14px; }
@@ -918,7 +927,10 @@ a.a-metric:hover { transform: translateY(-2px); box-shadow: 0 8px 26px rgba(15, 
   .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .steps li { justify-content: center; padding: 4px 6px; font-size: .74rem; white-space: nowrap; }
   .steps li span { width: 20px; height: 20px; font-size: .68rem; }
-  .date-strip { grid-template-columns: repeat(7, minmax(76px, 1fr)); }
+  .date-strip { grid-template-columns: repeat(7, 78px); margin: 0 -16px; padding: 0 16px 4px; scroll-padding: 0 16px;
+                scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .date-strip::-webkit-scrollbar { display: none; }
+  .date-chip { min-width: 0; padding: 8px 4px; scroll-snap-align: start; }
   .u-hero { padding: 20px; min-height: 0; }
   .u-hero-search { grid-template-columns: 1fr 1fr; }
   .u-hero-search .btn { grid-column: 1 / -1; }
