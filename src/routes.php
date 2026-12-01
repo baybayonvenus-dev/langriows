@@ -84,8 +84,7 @@ $dynamic = [
 ];
 
 $method = $_SERVER['REQUEST_METHOD'] === 'HEAD' ? 'GET' : $_SERVER['REQUEST_METHOD'];
-$path = path();
-$handler = $routes["{$method} {$path}"] ?? null;
+$path = path();$handler = $routes["{$method} {$path}"] ?? null;
 $args = [];
 if ($handler === null) {
     foreach ($dynamic as [$m, $pattern, $fn]) {

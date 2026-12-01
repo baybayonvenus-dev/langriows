@@ -34,7 +34,7 @@ Staff see Dashboard, Bookings and Trips & Check-in. Admins see everything.
 
 ## 1. Set up Supabase
 
-1. Create a project at supabase.com. Pick the **Southeast Asia (Singapore)** region.
+1. Create a project at supabase.com. This project uses **Northeast Asia (Tokyo)**, so `vercel.json` runs the PHP function in Vercel's Tokyo region (`hnd1`). If you pick another Supabase region, change `regions` to the matching Vercel region.
 2. Open **SQL Editor** and run each file in `db/migrations/` in order: `001`, `002`, `003`, `004`.
    - If you ran an older copy of these files before, start with a fresh project: the boat list and schedules changed.
    - `003_cron.sql` needs the `pg_cron` extension (Database > Extensions).
@@ -71,7 +71,9 @@ php -S localhost:8000 -t public api/index.php
 
 1. Push this folder to GitHub and import it in Vercel. Framework preset: **Other**.
 2. **Settings > Environment Variables**: add every name from `.env.example` except `APP_ENV`.
-3. Deploy. `vercel.json` uses the community PHP runtime `vercel-php@0.8.0` (PHP 8.4) in Singapore, caches CSS/JS/photos for a year, and keeps original photos, docs and tests out of the upload.
+3. Deploy. `vercel.json` uses the community PHP runtime `vercel-php@0.8.0` (PHP 8.4) in Tokyo, caches CSS/JS/photos for a year, and keeps original photos, docs, SQL and tests out of the upload.
+
+Live site: https://sakaycaluya.vercel.app
 4. After the first deploy, check that pages load with CSS and photos. If not, check the Output Directory setting (`public`).
 
 Vercel's free Hobby plan is for non-commercial use. A real operator taking payments needs Vercel Pro. Supabase's free plan pauses after a week of no use and has no daily backups.

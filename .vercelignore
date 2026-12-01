@@ -1,5 +1,5 @@
-.env
-docs
+.env*
 db
+docs
 tests
 WS10LANGRIO

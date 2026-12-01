@@ -7,13 +7,12 @@
   },
   "regions": ["hnd1"],
   "outputDirectory": "public",
-  "headers": [
-    {
-      "source": "/(css|js|img|vendor)/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
-    }
-  ],
   "routes": [
+    {
+      "src": "/(css|js|img|vendor)/(.*)",
+      "headers": { "Cache-Control": "public, max-age=31536000, immutable" },
+      "continue": true
+    },
     { "handle": "filesystem" },
     { "src": "/(.*)", "dest": "/api/index.php" }
   ]
