@@ -1,5 +1,5 @@
 <?php
-/** @var array $user @var array $trip @var array $manifest @var int $held @var array $boats @var array $fares @var array $errors @var array $old @var string $key */
+/** @var array $user @var array $trip @var array $manifest @var ?array $scanTicket @var ?array $scanReview @var array $boats @var array $fares @var array $errors @var array $old @var string $key */
 $statusTone = ['scheduled' => ['blue', 'calendar-check'], 'boarding' => ['amber', 'door-open'], 'departed' => ['violet', 'arrow-up-right'], 'arrived' => ['green', 'flag'], 'cancelled' => ['red', 'x-octagon']];
 [$tone, $ic] = $statusTone[$trip['status']];
 $open = in_array($trip['status'], ['scheduled', 'boarding'], true);
@@ -31,7 +31,7 @@ $admin = is_admin($user);
 <div class="a-metrics a-metrics-4">
   <div class="a-metric"><span class="a-metric-icon tone-blue"><?= icon('people-fill') ?></span><div><strong><?= count($manifest) ?>/<?= (int) $trip['capacity'] ?></strong><span>Confirmed</span></div></div>
   <div class="a-metric"><span class="a-metric-icon tone-green"><?= icon('check2-circle') ?></span><div><strong><?= $boarded ?></strong><span>Boarded</span></div></div>
-  <div class="a-metric"><span class="a-metric-icon tone-amber"><?= icon('hourglass-split') ?></span><div><strong><?= $held ?></strong><span>Seats on hold</span></div></div>
+  <div class="a-metric"><span class="a-metric-icon tone-amber"><?= icon('people') ?></span><div><strong><?= max(0, count($manifest) - $boarded - $noShow) ?></strong><span>Not checked in</span></div></div>
   <div class="a-metric"><span class="a-metric-icon tone-violet"><?= icon('door-open') ?></span><div><strong><?= max(0, (int) $trip['seats_left']) ?></strong><span>Seats left</span></div></div>
 </div>
 
@@ -39,22 +39,46 @@ $admin = is_admin($user);
   <div class="col-xl-4 order-xl-2">
     <?php if ($open): ?>
       <section class="a-panel scan-panel">
-        <div class="a-panel-head"><h2><?= icon('qr-code-scan') ?>Check-in</h2></div>
+        <div class="a-panel-head"><h2><?= icon('qr-code-scan') ?>Collector check-in</h2></div>
         <form class="p-3" method="post" action="/admin/trips/<?= (int) $trip['id'] ?>" data-scan-form>
-          <?= csrf_field() ?><input type="hidden" name="action" value="checkin">
+          <?= csrf_field() ?><input type="hidden" name="action" value="scan">
           <video class="scan-video" data-scan-video playsinline muted hidden></video>
           <label class="form-label" for="scan-ref">Scan QR or type reference</label>
           <div class="input-icon mb-2"><?= icon('upc-scan') ?><input class="form-control form-control-lg text-uppercase" id="scan-ref" name="reference" placeholder="SC-XXXXXX" autocomplete="off" autofocus required maxlength="9"></div>
           <div class="d-flex gap-2">
-            <button class="btn btn-primary flex-fill" type="submit"><?= icon('check2-circle') ?>Check in</button>
+            <button class="btn btn-primary flex-fill" type="submit"><?= icon('search') ?>Review ticket</button>
             <button class="btn btn-soft" type="button" data-scan-start hidden title="Use camera"><?= icon('camera') ?></button>
           </div>
-          <p class="small text-muted mt-2 mb-0"><?= icon('info-circle') ?> Check discount IDs before boarding.</p>
+          <p class="small text-muted mt-2 mb-0">1. Scan ticket &nbsp; 2. Confirm cash &nbsp; 3. Check in</p>
         </form>
       </section>
 
+      <?php if ($scanTicket && $scanReview): ?>
+      <section class="a-panel mt-3" id="scan-review" aria-labelledby="scan-review-title">
+        <div class="a-panel-head"><h2 id="scan-review-title"><?= icon('ticket-perforated') ?>Ticket scanned</h2><?= pill('green', 'Reserved', 'check-circle') ?></div>
+        <div class="p-3">
+          <strong class="ref ref-lg"><?= e($scanTicket['reference']) ?></strong>
+          <ul class="list-unstyled my-3">
+            <?php foreach ($scanTicket['passengers'] as $p): ?>
+              <li class="mb-2"><strong><?= e($p['full_name']) ?></strong><small class="d-block text-muted"><?= e($p['fare_label']) ?><?= $p['id_number'] ? ' · ID: ' . e($p['id_number']) : '' ?></small></li>
+            <?php endforeach ?>
+          </ul>
+          <div class="d-flex justify-content-between align-items-center border-top pt-3 mb-3"><span>Cash to collect</span><strong class="fs-4"><?= money($scanTicket['due']) ?></strong></div>
+          <form method="post" action="/admin/trips/<?= (int) $trip['id'] ?>">
+            <?= csrf_field() ?><input type="hidden" name="action" value="collect">
+            <input type="hidden" name="reference" value="<?= e($scanTicket['reference']) ?>">
+            <input type="hidden" name="scan_token" value="<?= e($scanReview['token']) ?>">
+            <?php if ($scanTicket['due'] > 0): ?>
+              <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="cash-received" name="cash_received" value="1" required><label class="form-check-label" for="cash-received">I received <?= money($scanTicket['due']) ?> in cash and checked discount IDs.</label></div>
+            <?php else: ?><p class="small text-success">Fare already received. Check passenger details before check-in.</p><?php endif ?>
+            <button class="btn btn-success w-100" type="submit"><?= icon('check2-circle') ?><?= $scanTicket['due'] > 0 ? 'Confirm cash & check in' : 'Check in · fare received' ?></button>
+          </form>
+        </div>
+      </section>
+      <?php endif ?>
+
       <section class="a-panel mt-4">
-        <div class="a-panel-head"><h2><?= icon('shop') ?>Walk-in sale</h2><span class="small text-muted"><?= icon('cash') ?> Cash</span></div>
+        <div class="a-panel-head"><h2><?= icon('shop') ?>Walk-in reservation</h2></div>
         <form class="p-3 border-bottom" method="get" data-autosubmit>
           <label class="form-label" for="walkin">Passengers</label>
           <select class="form-select" id="walkin" name="walkin"><?php for ($i = 1; $i <= min(10, max(1, (int) $trip['seats_left'])); $i++): ?><option<?= $i === $walkPax ? ' selected' : '' ?>><?= $i ?></option><?php endfor ?></select>
@@ -81,7 +105,8 @@ $admin = is_admin($user);
             </div>
           <?php endfor ?>
           <input class="form-control mb-3" name="mobile" type="tel" placeholder="Mobile (optional)" value="<?= e($old['mobile'] ?? '') ?>" aria-label="Mobile">
-          <button class="btn btn-success w-100" type="submit"><?= icon('cash-coin') ?>Sell · <span data-total><?= money((int) $trip['fare_centavos'] * $walkPax) ?></span></button>
+          <button class="btn btn-primary w-100" type="submit"><?= icon('ticket-perforated') ?>Reserve · <span data-total><?= money((int) $trip['fare_centavos'] * $walkPax) ?></span></button>
+          <p class="small text-muted mt-2 mb-0">Issue the QR ticket first. The collector scans it before collecting cash.</p>
         </form>
       </section>
     <?php endif ?>

@@ -1,12 +1,12 @@
 <?php
-/** @var array $user @var array $b @var array $fareLabels @var bool $paying */
+/** @var array $user @var array $b @var array $fareLabels */
 $v = $b['view'];
 $ref = $b['reference'];
 $qr = $v['show_ticket'];
 $boardedCount = count(array_filter($b['passengers'], fn($p) => $p['boarding_status'] === 'boarded'));
 $steps = [
     ['ticket-perforated', 'Booked', true],
-    ['wallet2', 'Paid', in_array($b['status'], ['confirmed'], true) || (int) $b['net_paid'] > 0],
+    ['cash-coin', 'Cash received', (int) $b['net_paid'] >= (int) $b['total_centavos']],
     ['qr-code-scan', 'Boarded', $boardedCount > 0],
     ['flag', 'Arrived', $b['trip_status'] === 'arrived'],
 ];
@@ -16,21 +16,11 @@ $steps = [
   <div><h1><?= e($b['origin']) ?> → <?= e($b['destination']) ?></h1><p><span class="ref"><?= e($ref) ?></span> <?= pill($v['tone'], $v['label'], $v['icon']) ?></p></div>
 </div>
 
-<?php if ($paying): ?>
-  <div class="status-banner tone-blue" data-poll="5000"><?= icon('arrow-repeat', 'spin') ?><div><strong>Confirming your payment…</strong><span>This page refreshes by itself.</span></div>
-    <form method="post" action="/me/reservations/<?= e($ref) ?>/check" class="ms-auto"><?= csrf_field() ?><button class="btn btn-sm btn-soft" type="submit"><?= icon('search') ?>Check now</button></form>
-  </div>
-<?php elseif ($v['hold_live']): ?>
-  <div class="status-banner tone-amber" data-hold>
-    <span class="icon-tile tone-amber"><?= icon('hourglass-split') ?></span>
-    <div><strong class="hold-live">Pay within <span class="timer" data-countdown="<?= e(iso($b['hold_expires_at'])) ?>">--:--</span></strong>
-      <strong class="hold-done">Hold ended. Seats released.</strong><span>Seats are held for you until then.</span></div>
-    <div class="ms-auto d-flex gap-2 flex-wrap">
-      <form method="post" action="/me/reservations/<?= e($ref) ?>/pay"><?= csrf_field() ?>
-        <button class="btn btn-warning" type="submit"><?= icon('wallet2') ?>Pay <?= money($b['total_centavos']) ?></button></form>
-      <form method="post" action="/me/reservations/<?= e($ref) ?>/check"><?= csrf_field() ?>
-        <button class="btn btn-light" type="submit" title="Already paid? Check again"><?= icon('arrow-repeat') ?></button></form>
-    </div>
+<?php if ($v['show_ticket']): ?>
+  <div class="status-banner tone-blue">
+    <span class="icon-tile"><?= icon('qr-code-scan') ?></span>
+    <div><strong><?= (int) $b['net_paid'] >= (int) $b['total_centavos'] ? 'Fare received' : 'Reserved · pay the collector' ?></strong>
+      <span>Show your QR ticket to the collector. After scanning, pay cash and get checked in.</span></div>
   </div>
 <?php elseif ($b['status'] === 'cancelled'): ?>
   <div class="status-banner tone-red"><span class="icon-tile tone-red"><?= icon('x-octagon') ?></span>
@@ -60,7 +50,7 @@ $steps = [
           <div class="ticket-qr" data-qr="<?= e($ref) ?>" role="img" aria-label="QR code for booking <?= e($ref) ?>"></div>
           <div>
             <div class="ref ref-lg"><?= e($ref) ?></div>
-            <p class="small text-muted mt-2 mb-3"><?= icon('phone') ?> Show at the gangway. <?= icon('camera') ?> Screenshot for weak signal.</p>
+            <p class="small text-muted mt-2 mb-3"><?= icon('phone') ?> Show this QR to the collector before paying cash. <?= icon('camera') ?> Screenshot for weak signal.</p>
             <div class="d-flex gap-2 flex-wrap">
               <button class="btn btn-soft btn-sm" type="button" data-print><?= icon('printer') ?>Print</button>
               <button class="btn btn-light btn-sm" type="button" data-copy="<?= e($ref) ?>"><?= icon('copy') ?>Copy ref</button>

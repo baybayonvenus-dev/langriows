@@ -81,9 +81,9 @@
     <?= section_head('question-circle', 'FAQ', 'Common questions') ?>
     <div class="accordion faq" id="faqContact">
       <?php foreach ([
-          ['arrow-counterclockwise', 'How long does a refund take?', 'GCash and Maya: a few days. Cards: 5 to 10 business days.'],
+          ['arrow-counterclockwise', 'When do I pay?', 'Show your QR to the collector, then pay cash before check-in.'],
           ['ticket-perforated', 'I lost my ticket.', 'Open My Bookings, or tell the counter your booking reference.'],
-          ['arrow-left-right', 'Can I change my trip date?', 'Yes, once, to another trip on the same route, before the refund cutoff.'],
+          ['arrow-left-right', 'Can I change my trip date?', 'Yes, once, to another trip on the same route, at least 24 hours before departure.'],
           ['people', 'Group or charter trips?', 'Send us a message with the date, route and number of passengers.'],
           ['lock', 'Is my data safe?', 'We use it only for your booking and the manifest (Data Privacy Act).'],
       ] as $i => [$ic, $q, $a]): ?>

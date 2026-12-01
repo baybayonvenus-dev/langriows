@@ -18,7 +18,7 @@ $unread = count(array_filter($items, fn($n) => $n['read_at'] === null)); ?>
       $payload = json_decode((string) $n['payload'], true) ?: [];
       $detail = match ($n['template']) {
           'booking_cancelled' => !empty($payload['refund_centavos']) ? 'Refund ' . money($payload['refund_centavos']) . ' on its way.' : 'No refund due.',
-          'trip_cancelled' => $payload['reason'] ?? 'Full refund on its way.',
+          'trip_cancelled' => $payload['reason'] ?? 'Your reservation was cancelled. Any collected fare will be refunded.',
           'trip_delayed' => isset($payload['new_departure']) ? 'New departure ' . ph_time($payload['new_departure'], 'M j, g:i A') . '.' : '',
           'payment_refunded' => 'The trip was full when your payment arrived.',
           default => '',

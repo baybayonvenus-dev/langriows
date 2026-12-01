@@ -24,7 +24,7 @@
         <ul>
           <li><span><?= icon('calendar-check') ?></span>Live seats and fares</li>
           <li><span><?= icon('qr-code') ?></span>QR e-ticket on your phone</li>
-          <li><span><?= icon('wallet2') ?></span>Pay online or at the port</li>
+          <li><span><?= icon('wallet2') ?></span>Reserve online, pay the collector</li>
         </ul>
       <?php endif ?>
     </div>

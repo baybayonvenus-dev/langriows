@@ -10,7 +10,7 @@ $cutoff = (int) $settings['online_cutoff_minutes'];
 $bookBase = '/me/book/';
 ?>
 <form class="card-sc card-pad filter-card" method="get" action="<?= e($base) ?>">
-  <div class="row g-3 align-items-end">
+  <div class="row g-3 align-items-end filter-row">
     <div class="col-6 col-lg-3">
       <label class="form-label" for="f-from"><?= icon('geo-alt') ?> From</label>
       <select class="form-select" id="f-from" name="from">
@@ -51,13 +51,13 @@ $bookBase = '/me/book/';
     <a class="date-chip<?= $on ? ' active' : '' ?>" href="<?= e($query(['date' => $key])) ?>"<?= $on ? ' aria-current="date"' : '' ?>>
       <small><?= $key === $today->format('Y-m-d') ? 'Today' : $d->format('D') ?></small>
       <strong><?= $d->format('M j') ?></strong>
-      <span class="count"><?= icon('water') ?> <?= $n ?></span>
+      <span class="count"><?= $n ? $n . ' trip' . ($n === 1 ? '' : 's') : 'No trips' ?></span>
     </a>
   <?php endfor ?>
 </nav>
 
 <div class="row g-4">
-  <div class="col-lg-8">
+  <div class="col-lg-8 trip-results">
     <div class="d-flex align-items-center justify-content-between mb-3 gap-2 flex-wrap">
       <h2 class="h5 fw-bold mb-0"><?= icon('signpost-split', 'text-primary me-1') ?><?= e($heading) ?> · <?= $date->format('D, M j') ?></h2>
       <?= pill('blue', count($trips) . ' trip' . (count($trips) === 1 ? '' : 's'), 'water') ?>
@@ -87,12 +87,12 @@ $bookBase = '/me/book/';
     <?php endif ?>
   </div>
 
-  <div class="col-lg-4">
+  <div class="col-lg-4 trip-aside">
     <aside class="card-sc card-pad summary-panel" data-summary aria-live="polite">
       <h2 class="h6 fw-bold mb-3 summary-title"><?= icon('receipt', 'text-primary me-1') ?>Reservation summary</h2>
       <div class="summary-empty">
-        <span class="d-block text-primary mb-2"><?= logo_svg(88) ?></span>
-        <?= icon('hand-index') ?> Tap <strong>Reserve</strong> on a trip.
+        <span class="icon-tile icon-tile-lg mb-2"><?= icon('ticket-perforated') ?></span>
+        <p class="mb-0">Tap <strong>Reserve</strong> on a trip to see your total here.</p>
       </div>
       <div class="summary-filled" hidden>
         <div class="fw-bold mb-1" data-s="route"></div>
@@ -108,7 +108,7 @@ $bookBase = '/me/book/';
         <p class="small text-muted mt-3 mb-0 summary-note"><?= icon('tags') ?> Student, senior and PWD discounts apply on the next step.</p>
       </div>
       <div class="summary-help mt-3">
-        <div><?= icon('hourglass-split') ?><span>Seats held <?= (int) $settings['hold_minutes'] ?> min</span></div>
+        <div><?= icon('qr-code') ?><span>Reserve now · pay the collector</span></div>
         <div><?= icon('door-closed') ?><span>Closes <?= $cutoff ?> min before</span></div>
         <div><?= icon('qr-code') ?><span>QR e-ticket</span></div>
       </div>

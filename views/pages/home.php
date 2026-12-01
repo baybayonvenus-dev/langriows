@@ -19,7 +19,7 @@
         </div>
         <div class="hero-trust mt-4">
           <span><?= icon('shield-check') ?>Coast Guard manifest</span>
-          <span><?= icon('wallet2') ?>GCash · Maya · Card</span>
+          <span><?= icon('wallet2') ?>Reserve now · pay in person</span>
           <span><?= icon('people') ?>No overbooking</span>
         </div>
       </div>
@@ -71,7 +71,7 @@
   <div class="container">
     <div class="feature-grid">
       <a class="feature" href="/schedules"><span class="icon-tile icon-tile-lg"><?= icon('calendar3') ?></span><h3>Live schedules</h3><p>Seats left, every trip</p></a>
-      <a class="feature" href="/schedules"><span class="icon-tile icon-tile-lg tone-green"><?= icon('phone') ?></span><h3>Book online</h3><p>Seat held while you pay</p></a>
+      <a class="feature" href="/schedules"><span class="icon-tile icon-tile-lg tone-green"><?= icon('phone') ?></span><h3>Book online</h3><p>QR ticket ready immediately</p></a>
       <a class="feature" href="/about#safety"><span class="icon-tile icon-tile-lg tone-amber"><?= icon('shield-check') ?></span><h3>Safe &amp; legal</h3><p>Coast Guard manifest</p></a>
       <a class="feature" href="/about#explore"><span class="icon-tile icon-tile-lg tone-violet"><?= icon('tree') ?></span><h3>Explore Caluya</h3><p>Islands worth the trip</p></a>
     </div>
@@ -125,7 +125,7 @@
       <?php foreach ([
           ['feature-hub.webp', 'search', 'Pick a trip', 'Route, date, passengers.'],
           ['feature-deck.webp', 'people', 'Add passengers', 'Names and fare type.'],
-          ['feature-eticket.webp', 'wallet2', 'Pay online', 'GCash, Maya or card.'],
+          ['feature-eticket.webp', 'wallet2', 'Pay the collector', 'Scan your QR, then pay cash.'],
           ['feature-checkin.webp', 'qr-code-scan', 'Board with QR', 'Staff scan, you sail.'],
       ] as $i => [$img, $ic, $h, $p]): ?>
         <div class="col-sm-6 col-lg-3">

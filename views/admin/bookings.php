@@ -1,6 +1,6 @@
 <?php /** @var array $rows @var string $q @var string $status @var int $page @var bool $hasNext @var array $counts */
-$chips = ['' => ['All', 'grid-3x3-gap', array_sum($counts)], 'held' => ['Unpaid', 'hourglass-split', $counts['held'] ?? 0],
-          'confirmed' => ['Confirmed', 'check-circle', $counts['confirmed'] ?? 0], 'cancelled' => ['Cancelled', 'x-circle', $counts['cancelled'] ?? 0],
+$chips = ['' => ['All', 'grid-3x3-gap', array_sum($counts)], 'held' => ['Legacy hold', 'hourglass-split', $counts['held'] ?? 0],
+          'confirmed' => ['Reserved', 'check-circle', $counts['confirmed'] ?? 0], 'cancelled' => ['Cancelled', 'x-circle', $counts['cancelled'] ?? 0],
           'expired' => ['Expired', 'clock-history', $counts['expired'] ?? 0]];
 $url = fn(array $c) => '/admin/bookings?' . http_build_query(array_filter(['q' => $q, 'status' => $status, 'page' => $page] + $c, fn($v) => $v !== '' && $v !== 1 && $v !== null));
 ?>

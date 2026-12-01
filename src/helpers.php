@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const ASSET_V = '6';  // bump after changing CSS, JS or photos (static files are cached for a year)
+const ASSET_V = '8';  // bump after changing CSS, JS or photos (static files are cached for a year)
 
 // SAMPLE contact details: replace with the operator's real ones.
 const CONTACT = [
@@ -55,6 +55,18 @@ function pill(string $tone, string $label, ?string $iconName = null): string
         . ($iconName ? icon($iconName) : '') . e($label) . '</span>';
 }
 
+/** Booking progress: pick a trip, add passengers, get the QR ticket. */
+function booking_steps(int $at): string
+{
+    $out = '';
+    foreach (['Pick trip', 'Passengers', 'QR ticket'] as $i => $label) {
+        $n = $i + 1;
+        $out .= '<li class="' . ($n < $at ? 'done' : ($n === $at ? 'active' : '')) . '"' . ($n === $at ? ' aria-current="step"' : '') . '>'
+            . '<span>' . ($n < $at ? icon('check-lg') : $n) . '</span>' . $label . '</li>';
+    }
+    return '<ol class="steps" aria-label="Booking steps">' . $out . '</ol>';
+}
+
 function amenity_icons(array|string|null $codes, bool $labels = false): string
 {
     if (is_string($codes)) $codes = $codes === '{}' ? [] : explode(',', trim($codes, '{}'));  // Postgres text[] literal
@@ -62,7 +74,7 @@ function amenity_icons(array|string|null $codes, bool $labels = false): string
     foreach ($codes ?? [] as $c) {
         if (!isset(AMENITIES[$c])) continue;
         [$ic, $label] = AMENITIES[$c];
-        $out .= '<span class="amenity" title="' . e($label) . '">' . icon($ic) . ($labels ? e($label) : '<span class="visually-hidden">' . e($label) . '</span>') . '</span>';
+        $out .= '<span class="amenity" title="' . e($label) . '">' . icon($ic) . '<span class="' . ($labels ? 'amenity-label' : 'visually-hidden') . '">' . e($label) . '</span>' . '</span>';
     }
     return $out ? '<div class="amenities">' . $out . '</div>' : '';
 }
@@ -356,7 +368,9 @@ function error_message(?string $code): string
         'TRIP_NOT_BOARDING'             => 'This trip is not boarding.',
         'TRIP_NOT_CANCELLABLE'          => 'This trip can no longer be cancelled.',
         'WRONG_TRIP'                    => 'This ticket is for a different trip.',
-        'NOT_CONFIRMED'                 => 'This booking is not paid or confirmed.',
+        'NOT_CONFIRMED'                 => 'This reservation is not active.',
+        'CASH_NOT_RECEIVED'             => 'Scan the ticket and confirm cash received before check-in.',
+        'FARE_CHANGED_RESCAN'           => 'The fare balance changed. Scan the ticket again before collecting cash.',
         'ALREADY_CHECKED_IN'            => 'Already checked in.',
         'REASON_REQUIRED'               => 'Write a reason.',
         'ONLY_LATER'                    => 'A trip can only be moved later, never earlier.',

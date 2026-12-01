@@ -1,5 +1,6 @@
 <?php /** @var array $user @var array $b @var array $view @var array $passengers @var array $payments @var array $refunds @var array $history */
 $v = $view;
+$qr = $v['show_ticket'];
 $boardTone = ['boarded' => ['violet', 'check2', 'Boarded'], 'no_show' => ['grey', 'person-x', 'No-show'], 'not_boarded' => ['blue', 'hourglass', 'Waiting']];
 ?>
 <div class="a-detail-head">
@@ -26,6 +27,17 @@ $boardTone = ['boarded' => ['violet', 'check2', 'Boarded'], 'no_show' => ['grey'
 
 <div class="row g-4">
   <div class="col-xl-8">
+    <?php if ($qr): ?>
+    <section class="a-panel p-3 mb-4">
+      <div class="ticket-qr-row">
+        <div class="ticket-qr" data-qr="<?= e($b['reference']) ?>" role="img" aria-label="Reservation QR for <?= e($b['reference']) ?>"></div>
+        <div><strong class="ref ref-lg"><?= e($b['reference']) ?></strong>
+          <p class="small text-muted mt-2">Give this ticket to the passenger. The collector scans it, confirms cash received, then checks them in.</p>
+          <button class="btn btn-soft btn-sm" type="button" data-print><?= icon('printer') ?>Print ticket</button>
+        </div>
+      </div>
+    </section>
+    <?php endif ?>
     <section class="a-panel">
       <div class="a-panel-head"><h2><?= icon('people') ?>Passengers</h2></div>
       <div class="a-table-wrap">
@@ -48,7 +60,7 @@ $boardTone = ['boarded' => ['violet', 'check2', 'Boarded'], 'no_show' => ['grey'
 
     <section class="a-panel mt-4">
       <div class="a-panel-head"><h2><?= icon('wallet2') ?>Payments &amp; refunds</h2></div>
-      <?php if (!$payments): ?><div class="a-empty"><?= icon('hourglass') ?>No payment yet.</div><?php endif ?>
+      <?php if (!$payments): ?><div class="a-empty"><?= icon('hourglass') ?>Fare not collected. Scan the QR on the trip page before receiving cash.</div><?php endif ?>
       <ul class="a-list">
         <?php foreach ($payments as $p): ?>
           <li><span class="a-metric-icon tone-<?= $p['status'] === 'paid' ? 'green' : ($p['status'] === 'failed' ? 'red' : 'amber') ?>"><?= icon($p['provider'] === 'cash' ? 'cash' : 'credit-card') ?></span>

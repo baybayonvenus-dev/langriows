@@ -23,7 +23,6 @@ $selection = json_encode([
     'total' => money((int) $t['fare_centavos'] * $pax),
     'href' => $href,
 ]);
-$occupancy = $t['capacity'] > 0 ? min(100, (int) round(((int) $t['seats_taken']) / $t['capacity'] * 100)) : 0;
 ?>
 <article class="card-sc trip-card<?= $bookable ? '' : ' is-off' ?>">
   <?= photo($t['photo_path'], $t['boat_name'], 360, 240, 'trip-photo') ?>
@@ -37,8 +36,7 @@ $occupancy = $t['capacity'] > 0 ? min(100, (int) round(((int) $t['seats_taken'])
       <span><?= icon('life-preserver') ?><?= e($t['boat_name']) ?></span>
       <?php if ($t['via_name']): ?><span><?= icon('signpost') ?>via <?= e($t['via_name']) ?></span><?php endif ?>
     </div>
-    <?= amenity_icons($t['amenities'] ?? null) ?>
-    <div class="occ mt-2" title="<?= $occupancy ?>% full"><span style="width:<?= $occupancy ?>%"></span></div>
+    <?= amenity_icons($t['amenities'] ?? null, true) ?>
     <?php if ($t['status'] === 'cancelled' && $t['cancel_reason']): ?>
       <div class="small text-danger mt-1"><?= icon('exclamation-triangle') ?> <?= e($t['cancel_reason']) ?></div>
     <?php endif ?>

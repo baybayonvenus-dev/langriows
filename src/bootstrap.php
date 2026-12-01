@@ -27,6 +27,7 @@ ini_set('display_errors', IS_LOCAL ? '1' : '0');
 
 require ROOT . '/src/helpers.php';
 require ROOT . '/src/db.php';
+require ROOT . '/src/boarding.php';
 require ROOT . '/src/PgSessionHandler.php';
 require ROOT . '/src/auth.php';
 require ROOT . '/src/mailer.php';
@@ -35,10 +36,10 @@ require ROOT . '/src/paymongo.php';
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: strict-origin-when-cross-origin');
-// Everything is self-hosted, so the browser may only load our own files (plus the Google map and PayMongo checkout).
+// Assets are self-hosted; the contact map is the only embedded external page.
 header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
     . "script-src 'self'; font-src 'self'; connect-src 'self'; frame-src https://www.google.com https://maps.google.com; "
-    . "form-action 'self' https://checkout.paymongo.com; base-uri 'self'; frame-ancestors 'none'; object-src 'none'");
+    . "form-action 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'");
 
 set_exception_handler(function (Throwable $e): void {
     error_log((string) $e);

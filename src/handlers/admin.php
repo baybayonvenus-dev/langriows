@@ -208,9 +208,24 @@ function admin_trip(string $id, array $errors = [], array $old = []): void
                           b.reference, b.channel::text as channel, ft.label as fare_label
                    from app.booking_passengers bp join app.bookings b on b.id = bp.booking_id join app.fare_types ft on ft.code = bp.fare_type
                    where b.trip_id = ? and b.status = 'confirmed' order by b.reference, bp.id", [(int) $id])->fetchAll();
+    $scanReview = $_SESSION['boarding_scans'][(int) $id] ?? null;
+    $scanTicket = null;
+    if ($scanReview && $scanReview['actor_id'] === $user['id'] && $scanReview['expires_at'] >= time()) {
+        try {
+            $scanTicket = load_boarding_ticket($scanReview['reference'], (int) $id);
+            if ($scanTicket['due'] !== $scanReview['due']) throw new UserError('The fare balance changed. Scan the ticket again.');
+        } catch (UserError $e) {
+            unset($_SESSION['boarding_scans'][(int) $id]);
+            $scanTicket = $scanReview = null;
+            flash('error', $e->getMessage());
+        }
+    } else {
+        unset($_SESSION['boarding_scans'][(int) $id]);
+        $scanReview = null;
+    }
     admin_view('trip', ph_time($trip['departure_at'], 'M j · g:i A') . ' trip', 'qr-code-scan', [
         'user' => $user, 'trip' => $trip, 'manifest' => $manifest, 'errors' => $errors, 'old' => $old,
-        'held' => (int) q("select coalesce(sum(pax_count), 0) from app.bookings where trip_id = ? and status = 'held' and hold_expires_at > now()", [(int) $id])->fetchColumn(),
+        'scanTicket' => $scanTicket, 'scanReview' => $scanReview,
         'boats' => q("select id, name, passenger_capacity from app.boats where status = 'active' order by name")->fetchAll(),
         'fares' => q('select code, label, discount_percent, requires_id, min_age, max_age from app.fare_types where is_active order by sort_order')->fetchAll(),
         'key' => $old['key'] ?? uuid4(),
@@ -224,6 +239,18 @@ function admin_trip_action(string $id): void
     $back = "/admin/trips/{$tripId}";
     $action = input('action');
 
+    if ($action === 'scan') {
+        unset($_SESSION['boarding_scans'][$tripId]);
+        try {
+            $ref = strtoupper(input('reference'));
+            if (!preg_match('/^SC-[A-Z0-9]{6}$/', $ref)) throw new UserError('Scan the QR or type a reference like SC-7K3PQ9.');
+            create_boarding_review(load_boarding_ticket($ref, $tripId), $tripId, $user['id']);
+        } catch (UserError|PDOException $e) {
+            flash('error', db_fail_message($e));
+        }
+        redirect($back . '#scan-review');
+    }
+
     if ($action === 'walkin') {
         $trip = q('select * from app.trips where id = ?', [$tripId])->fetch();
         if (!$trip) redirect('/admin/trips');
@@ -232,8 +259,8 @@ function admin_trip_action(string $id): void
             try {
                 $bid = (int) q("select app.book_seats(null, ?, ?, ?::jsonb, 'counter', ?)", [$user['id'], $tripId, json_encode($list), $old['key']])->fetchColumn();
                 $ref = q('select reference from app.bookings where id = ?', [$bid])->fetchColumn();
-                flash('success', "Walk-in sold: {$ref}. Collect the cash and hand over the ticket.");
-                redirect($back);
+                flash('success', "Walk-in reserved: {$ref}. Give the passenger their QR ticket for the collector to scan.");
+                redirect('/admin/bookings/' . $ref);
             } catch (PDOException $e) {
                 $errors['form'] = db_fail_message($e);
             }
@@ -245,12 +272,7 @@ function admin_trip_action(string $id): void
 
     admin_try(function () use ($action, $tripId, $user) {
         return match ($action) {
-            'checkin' => (function () use ($tripId, $user) {
-                $ref = strtoupper(trim(input('reference')));
-                if (!preg_match('/^SC-[A-Z0-9]{6}$/', $ref)) throw new UserError('Scan the QR or type a reference like SC-7K3PQ9.');
-                $n = (int) q('select app.check_in(?, ?, ?)', [$ref, $tripId, $user['id']])->fetchColumn();
-                return "{$ref}: {$n} passenger" . ($n === 1 ? '' : 's') . ' checked in.';
-            })(),
+            'collect' => confirm_boarding_review($tripId, $user['id']),
             'board' => q('select app.start_boarding(?, ?)', [$tripId, $user['id']]) ? 'Boarding started.' : '',
             'depart' => 'Trip departed. ' . (int) q('select app.mark_departed(?, ?)', [$tripId, $user['id']])->fetchColumn() . ' no-show(s) recorded.',
             'arrive' => tx(fn() => q("update app.trips set status = 'arrived' where id = ? and status = 'departed'", [$tripId])->rowCount(), $user['id'])

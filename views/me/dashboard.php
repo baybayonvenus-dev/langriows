@@ -1,5 +1,5 @@
 <?php
-/** @var array $user @var array $counts @var int $total @var ?array $next @var array $pending @var array $recent
+/** @var array $user @var array $counts @var int $total @var ?array $next @var array $recent
  *  @var array $ports @var array $destinations @var array $advisories */
 $first = explode(' ', $user['full_name'] ?: 'Passenger')[0];
 $hour = (int) date('G');
@@ -33,20 +33,12 @@ $caluyaId = array_column($ports, 'id', 'name')['Caluya'] ?? '';
 
 <div class="stat-grid">
   <a class="stat stat-blue" href="/me/reservations"><span class="icon-tile"><?= icon('ticket-perforated') ?></span><div><strong><?= $total ?></strong><span>Total</span></div></a>
-  <a class="stat stat-green" href="/me/reservations?tab=upcoming"><span class="icon-tile tone-green"><?= icon('check-circle') ?></span><div><strong><?= $counts['upcoming'] ?></strong><span>Confirmed</span></div></a>
-  <a class="stat stat-amber" href="/me/reservations?tab=pending"><span class="icon-tile tone-amber"><?= icon('hourglass-split') ?></span><div><strong><?= $counts['pending'] ?></strong><span>To pay</span></div></a>
+  <a class="stat stat-green" href="/me/reservations?tab=upcoming"><span class="icon-tile tone-green"><?= icon('check-circle') ?></span><div><strong><?= $counts['upcoming'] ?></strong><span>Reserved</span></div></a>
+  <a class="stat stat-amber" href="/me/reservations?tab=past"><span class="icon-tile tone-amber"><?= icon('hourglass-split') ?></span><div><strong><?= $counts['past'] ?></strong><span>Past trips</span></div></a>
   <a class="stat stat-red" href="/me/reservations?tab=cancelled"><span class="icon-tile tone-red"><?= icon('x-circle') ?></span><div><strong><?= $counts['cancelled'] ?></strong><span>Cancelled</span></div></a>
 </div>
 
-<?php foreach ($pending as $p): ?>
-  <a class="pay-alert" href="/me/reservations/<?= e($p['reference']) ?>" data-hold>
-    <span class="icon-tile tone-amber"><?= icon('hourglass-split') ?></span>
-    <div class="min-w-0"><strong><?= e($p['origin']) ?> → <?= e($p['destination']) ?></strong>
-      <span class="hold-live">Seats held · <span class="timer" data-countdown="<?= e(iso($p['hold_expires_at'])) ?>">--:--</span> left to pay</span>
-      <span class="hold-done">Hold ended. Seats released.</span></div>
-    <span class="btn btn-sm btn-warning ms-auto"><?= icon('wallet2') ?>Pay</span>
-  </a>
-<?php endforeach ?>
+
 
 <div class="row g-4">
   <div class="col-xl-8">

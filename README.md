@@ -1,7 +1,7 @@
 # SakayCaluya
 
 A web-based inter-island boat trip reservation and passenger management system for Caluya, Antique.
-Built with PHP 8.4, Supabase (Postgres + Auth), PayMongo and Vercel.
+Built with PHP 8.4, Supabase (Postgres + Auth) and Vercel.
 
 The full feature plan is in [docs/sakaycaluya-plan.md](docs/sakaycaluya-plan.md).
 
@@ -29,14 +29,14 @@ WS10LANGRIO/           original photos (not uploaded)
 | Passenger app (`/me`) | Dashboard, Book a Trip, Passenger details, My Bookings, Ticket (QR), Move trip, Notifications, Profile, Help |
 | Admin and staff (`/admin`) | Dashboard, Bookings, Booking detail (with refund sending), Trips & Check-in, Trip (manifest, QR check-in, walk-in sale, delay, boat swap, cancel), Boats, Routes & Ports, Schedules, Reports (+ CSV), Passengers, Messages |
 
-Booking rules (seat hold minutes, cutoffs, cancellation fee) live in the `app.settings` table. Change them in Supabase's Table Editor.
+Booking rules (cutoffs, cancellation fee) live in the `app.settings` table. Change them in Supabase's Table Editor.
 
 Staff see Dashboard, Bookings and Trips & Check-in. Admins see everything.
 
 ## 1. Set up Supabase
 
 1. Create a project at supabase.com. This project uses **Northeast Asia (Tokyo)**, so `vercel.json` runs the PHP function in Vercel's Tokyo region (`hnd1`). If you pick another Supabase region, change `regions` to the matching Vercel region.
-2. Open **SQL Editor** and run each file in `db/migrations/` in order: `001`, `002`, `003`, `004`.
+2. Open **SQL Editor** and run each file in `db/migrations/` in order: `001`, `002`, `003`, `004`, then the timestamped reservation migration. Existing databases only need unapplied migrations.
    - If you ran an older copy of these files before, start with a fresh project: the boat list and schedules changed.
    - `003_cron.sql` needs the `pg_cron` extension (Database > Extensions).
 3. **Authentication > URL Configuration**: set **Site URL** to your Vercel URL (for local dev, `http://localhost:8000`).
@@ -55,11 +55,11 @@ Staff see Dashboard, Bookings and Trips & Check-in. Admins see everything.
 
 All tables live in the private `app` schema. Supabase's public API can't see them.
 
-## 2. PayMongo (online payment)
+## 2. Reservations and cash collection
 
-1. Create a PayMongo account and copy the **test** secret key into `PAYMONGO_SECRET_KEY`.
-2. Add a webhook pointing to `https://YOUR-SITE/webhooks/paymongo` for the event `checkout_session.payment.paid`. Put its secret into `PAYMONGO_WEBHOOK_SECRET`.
-3. Without these keys the site still works: passengers can hold seats, and the Pay button says to pay at the counter.
+Booking online or at the counter creates an active reservation and QR ticket immediately. There is no online checkout or payment countdown. The fare remains unpaid until a staff collector scans the ticket, reviews the passenger details, confirms cash received, and checks everyone in. Cash receipt and check-in commit together; repeated submissions do not collect again.
+
+Reservations occupy seats until cancellation or departure. Existing live holds are converted by the timestamped migration; expired bookings are not restored. Historical payments and refunds remain available to staff, and the legacy PayMongo webhook is retained only for settlement of previously opened checkouts. New checkout routes are removed.
 
 ## 3. Run locally
 
@@ -94,3 +94,11 @@ Runs migrations `001`, `002` and `004` in an in-memory Postgres and checks the s
 ## Photos
 
 See [docs/photos.md](docs/photos.md).
+
+Reservation regression checks (no email sent):
+
+```sh
+node tests/db/reservations.mjs
+php tests/booking/reservation-view.php
+php tests/booking/collector.php
+```

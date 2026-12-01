@@ -77,8 +77,6 @@ $dynamic = [
     ['GET',  '#^/me/book/(\d+)$#',                              'me_book_form'],
     ['POST', '#^/me/book/(\d+)$#',                              'me_book_submit'],
     ['GET',  '#^/me/reservations/(SC-[A-Z0-9]{6})$#',           'me_booking'],
-    ['POST', '#^/me/reservations/(SC-[A-Z0-9]{6})/pay$#',       'me_pay'],
-    ['POST', '#^/me/reservations/(SC-[A-Z0-9]{6})/check$#',     'me_pay_check'],
     ['GET',  '#^/me/reservations/(SC-[A-Z0-9]{6})/move$#',      'me_reschedule'],
     ['POST', '#^/me/reservations/(SC-[A-Z0-9]{6})/move$#',      'me_reschedule_submit'],
     ['GET',  '#^/admin/bookings/(SC-[A-Z0-9]{6})$#',            'admin_booking'],

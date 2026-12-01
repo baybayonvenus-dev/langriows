@@ -1,12 +1,13 @@
 <?php
-/** @var array $user @var array $trip @var bool $open @var int $pax @var int $maxPax @var int $holdMinutes
+/** @var array $user @var array $trip @var bool $open @var int $pax @var int $maxPax
  *  @var array $fares @var array $errors @var array $old @var string $key */
 $ov = fn(int $i, string $k, string $default = '') => e($old['p'][$i][$k] ?? $default);
 $fareIcons = ['regular' => 'person', 'student' => 'mortarboard', 'senior' => 'person-heart', 'pwd' => 'universal-access', 'child' => 'balloon', 'infant' => 'emoji-smile'];
 ?>
 <div class="page-head">
   <a class="icon-btn" href="/me/book?from=<?= (int) $trip['origin_port_id'] ?>&to=<?= (int) $trip['destination_port_id'] ?>&date=<?= e(ph_time($trip['departure_at'], 'Y-m-d')) ?>" aria-label="Back to trips"><?= icon('arrow-left') ?></a>
-  <div><h1>Passenger Details</h1><p><?= icon('check-circle-fill', 'text-success') ?> Trip · <?= icon('2-circle-fill', 'text-primary') ?> Passengers · <?= icon('3-circle') ?> Pay</p></div>
+  <div><h1>Passenger Details</h1><p>Who is coming on this trip?</p></div>
+  <div class="actions"><?= booking_steps(2) ?></div>
 </div>
 
 <?php if (!$open): ?>
@@ -119,7 +120,7 @@ $fareIcons = ['regular' => 'person', 'student' => 'mortarboard', 'senior' => 'pe
         <label class="form-check-label" for="consent"><?= icon('shield-lock') ?> Details are true and may go on the Coast Guard manifest (Data Privacy Act).</label>
         <?= field_error($errors, 'consent') ?>
       </div>
-      <button class="btn btn-primary btn-lg w-100 mt-3 d-lg-none" type="submit"><?= icon('lock') ?>Hold seats · <span data-total-mirror></span></button>
+      <button class="btn btn-primary btn-lg w-100 mt-3 d-lg-none" type="submit"><?= icon('ticket-perforated') ?>Reserve seats · <span data-total-mirror></span></button>
     </form>
   </div>
 
@@ -140,10 +141,10 @@ $fareIcons = ['regular' => 'person', 'student' => 'mortarboard', 'senior' => 'pe
           <span class="text-muted small">Estimated total</span>
           <span class="price fs-4" data-total><?= money((int) $trip['fare_centavos'] * $pax) ?></span>
         </div>
-        <button class="btn btn-primary btn-lg w-100 mt-3 d-none d-lg-flex" type="submit" form="bookForm"><?= icon('lock') ?>Hold seats</button>
+        <button class="btn btn-primary btn-lg w-100 mt-3 d-none d-lg-flex" type="submit" form="bookForm"><?= icon('ticket-perforated') ?>Reserve seats</button>
         <div class="summary-help mt-3">
-          <div><?= icon('hourglass-split') ?><span>Held <?= $holdMinutes ?> min to pay</span></div>
-          <div><?= icon('wallet2') ?><span>GCash · Maya · Card</span></div>
+          <div><?= icon('qr-code') ?><span>Get your QR ticket immediately</span></div>
+          <div><?= icon('cash-coin') ?><span>Pay cash after the collector scans</span></div>
         </div>
       </div>
     </aside>

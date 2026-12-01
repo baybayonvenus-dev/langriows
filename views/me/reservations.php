@@ -1,17 +1,16 @@
 <?php
 /** @var array $user @var array $list @var string $tab @var string $search @var array $counts @var int $total */
 $tabUrl = fn(string $t) => '/me/reservations?tab=' . $t;
-$tabIcons = ['upcoming' => 'calendar-check', 'pending' => 'hourglass-split', 'past' => 'clock-history', 'cancelled' => 'x-circle'];
+$tabIcons = ['upcoming' => 'calendar-check', 'past' => 'clock-history', 'cancelled' => 'x-circle'];
 $empty = [
     'upcoming'  => ['calendar-plus', 'No upcoming trips', 'Book your next boat trip in a few taps.'],
-    'pending'   => ['wallet2', 'Nothing to pay', 'Unpaid bookings show here.'],
     'past'      => ['clock-history', 'No past trips yet', 'Finished trips show here.'],
     'cancelled' => ['emoji-smile', 'No cancelled bookings', 'Nothing was cancelled.'],
 ][$tab];
 ?>
 <div class="page-head">
   <span class="icon-tile icon-tile-lg"><?= icon('ticket-perforated') ?></span>
-  <div><h1>My Bookings</h1><p><?= $total ?> booking<?= $total === 1 ? '' : 's' ?> · tickets and refunds</p></div>
+  <div><h1>My Bookings</h1><p><?= $total ?> booking<?= $total === 1 ? '' : 's' ?> · reservations and QR tickets</p></div>
   <a class="btn btn-primary actions" href="/me/book"><?= icon('plus-lg') ?>Book a trip</a>
 </div>
 
@@ -19,7 +18,7 @@ $empty = [
   <nav class="chips" aria-label="Filter bookings">
     <?php foreach (RESERVATION_TABS as $key => $label): ?>
       <a class="chip<?= $key === $tab ? ' active' : '' ?>" href="<?= $tabUrl($key) ?>"<?= $key === $tab ? ' aria-current="page"' : '' ?>>
-        <?= icon($tabIcons[$key]) ?><?= e($label) ?><span class="count<?= $key === 'pending' && $counts['pending'] ? ' count-alert' : '' ?>"><?= $counts[$key] ?></span>
+        <?= icon($tabIcons[$key]) ?><?= e($label) ?><span class="count"><?= $counts[$key] ?></span>
       </a>
     <?php endforeach ?>
   </nav>
@@ -65,13 +64,9 @@ $empty = [
       </div>
     </a>
 
-    <?php if ($v['hold_live']): ?>
-      <div class="hold-bar" data-hold>
-        <?= icon('hourglass-split') ?>
-        <span class="hold-live"><span class="timer" data-countdown="<?= e(iso($b['hold_expires_at'])) ?>">--:--</span> left to pay</span>
-        <span class="hold-done">Hold ended · seats released</span>
-        <form class="ms-auto" method="post" action="/me/reservations/<?= e($ref) ?>/pay"><?= csrf_field() ?>
-          <button class="btn btn-sm btn-warning" type="submit"><?= icon('wallet2') ?>Pay <?= money($b['total_centavos']) ?></button></form>
+    <?php if ($v['show_ticket']): ?>
+      <div class="note-bar"><?= icon('qr-code-scan') ?>
+        <?= (int) $b['net_paid'] >= (int) $b['total_centavos'] ? 'Fare received' : 'Reserved · pay cash to the collector after your QR is scanned.' ?>
       </div>
     <?php elseif ($b['status'] === 'cancelled'): ?>
       <div class="note-bar"><?= icon('arrow-counterclockwise') ?>

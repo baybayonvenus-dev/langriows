@@ -17,7 +17,7 @@ $statusTone = ['scheduled' => ['blue', 'calendar-check'], 'boarding' => ['amber'
   <?php if ($admin): ?>
     <a class="a-metric" href="/admin/reports"><span class="a-metric-icon tone-violet"><?= icon('cash-stack') ?></span><div><strong><?= money($m['revenue_today']) ?></strong><span>Paid today</span></div></a>
   <?php endif ?>
-  <a class="a-metric" href="/admin/bookings?status=held"><span class="a-metric-icon tone-amber"><?= icon('hourglass-split') ?></span><div><strong><?= (int) $m['holds_live'] ?></strong><span>Unpaid holds</span></div></a>
+  <a class="a-metric" href="/admin/bookings?status=held"><span class="a-metric-icon tone-amber"><?= icon('hourglass-split') ?></span><div><strong><?= (int) $m['holds_live'] ?></strong><span>Legacy holds</span></div></a>
   <?php if ($admin): ?>
     <a class="a-metric" href="/admin/bookings?status=cancelled"><span class="a-metric-icon tone-red"><?= icon('arrow-counterclockwise') ?></span><div><strong><?= (int) $m['refunds_open'] ?></strong><span>Refunds to send</span></div></a>
   <?php endif ?>

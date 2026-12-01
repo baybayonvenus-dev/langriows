@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const RESERVATION_TABS = ['upcoming' => 'Upcoming', 'pending' => 'To pay', 'past' => 'Past', 'cancelled' => 'Cancelled'];
+const RESERVATION_TABS = ['upcoming' => 'Upcoming', 'past' => 'Past', 'cancelled' => 'Cancelled'];
 
 /** A passenger's bookings with passengers and display status. $ref limits it to one booking. */
 function load_user_bookings(string $userId, ?string $ref = null): array
@@ -57,9 +57,10 @@ function booking_view(array $b, array $policy): array
     [$tab, $label, $tone, $icon] = match (true) {
         $b['status'] === 'cancelled' && $b['cancel_type'] === 'operator' => ['cancelled', 'Trip cancelled', 'red', 'x-octagon'],
         $b['status'] === 'cancelled' => ['cancelled', 'Cancelled', 'red', 'x-circle'],
-        $holdLive => ['pending', 'Awaiting payment', 'amber', 'hourglass-split'],
+        $holdLive => ['upcoming', 'Reservation processing', 'blue', 'ticket-perforated'],
         $b['status'] !== 'confirmed' => ['past', 'Expired', 'grey', 'clock-history'],
-        $tripOpen => ['upcoming', 'Confirmed', 'green', 'check-circle'],
+        $tripOpen && $boarded => ['upcoming', 'Checked in', 'green', 'check2-all'],
+        $tripOpen => ['upcoming', 'Reserved', 'green', 'check-circle'],
         $boarded => ['past', 'Completed', 'violet', 'check2-all'],
         in_array($b['trip_status'], ['departed', 'arrived'], true) => ['past', 'No-show', 'grey', 'person-x'],
         default => ['past', 'Departed', 'grey', 'clock-history'],
@@ -69,8 +70,7 @@ function booking_view(array $b, array $policy): array
     $fee = (int) ($policy['cancel_fee_percent'] ?? 10);
     $net = (int) $b['net_paid'];
     $refundText = match (true) {
-        $b['status'] === 'held' => 'You have not paid yet. Your seats will be released.',
-        $net <= 0 => 'Nothing was paid online, so there is nothing to refund.',
+        $net <= 0 => 'Cancel this reservation and release your seats? No fare has been collected.',
         $departs - $now >= $cutoffHours * 3600 => 'You get ' . money((int) round($net * (100 - $fee) / 100)) . " back (a {$fee}% fee applies).",
         default => "It is less than {$cutoffHours} hours before departure, so there is no refund.",
     };
@@ -101,7 +101,6 @@ function me_dashboard(): void
     foreach ($bookings as $b) $counts[$b['view']['tab']]++;
     $upcoming = array_values(array_filter($bookings, fn($b) => $b['view']['tab'] === 'upcoming'));
     usort($upcoming, fn($x, $y) => strcmp($x['departure_at'], $y['departure_at']));
-    $pending = array_values(array_filter($bookings, fn($b) => $b['view']['tab'] === 'pending'));
 
     view('me/dashboard', [
         'title' => 'Dashboard',
@@ -109,7 +108,6 @@ function me_dashboard(): void
         'counts' => $counts,
         'total' => count($bookings),
         'next' => $upcoming[0] ?? null,
-        'pending' => $pending,
         'recent' => array_slice($bookings, 0, 4),
         'ports' => q('select id, name from app.ports where is_active order by name')->fetchAll(),
         'destinations' => q("select d.id, d.name, min(r.base_fare_centavos) as fare, min(r.duration_minutes) as minutes
@@ -154,7 +152,6 @@ function me_book_form(string $tripId, array $errors = [], array $old = []): void
         'open' => $open,
         'pax' => $pax,
         'maxPax' => min((int) $settings['max_pax_per_booking'], max(1, (int) $trip['seats_left'])),
-        'holdMinutes' => (int) $settings['hold_minutes'],
         'fares' => q('select code, label, discount_percent, requires_id, min_age, max_age from app.fare_types where is_active order by sort_order')->fetchAll(),
         'errors' => $errors,
         'old' => $old,
@@ -179,7 +176,7 @@ function me_book_submit(string $tripId): void
             $id = (int) q("select app.book_seats(?, ?, ?, ?::jsonb, 'online', ?)",
                 [$user['id'], $user['id'], (int) $tripId, json_encode($list), $key])->fetchColumn();
             $ref = q('select reference from app.bookings where id = ?', [$id])->fetchColumn();
-            flash('success', 'Seats held. Pay now to confirm your trip.');
+            flash('success', 'Seats reserved. Show your QR to the collector, then pay cash before check-in.');
             redirect('/me/reservations/' . $ref);
         } catch (PDOException $e) {
             $errors['form'] = db_fail_message($e);
@@ -243,7 +240,7 @@ function my_reservations(): void
     $search = trim(is_string($_GET['q'] ?? null) ? $_GET['q'] : '');
     $list = array_values(array_filter($bookings, fn($b) => $b['view']['tab'] === $tab && ($search === ''
         || mb_stripos($b['reference'] . ' ' . $b['origin'] . ' ' . $b['destination'], $search) !== false)));
-    if (in_array($tab, ['upcoming', 'pending'], true)) {
+    if ($tab === 'upcoming') {
         usort($list, fn($x, $y) => strcmp($x['departure_at'], $y['departure_at']));  // soonest first
     }
 
@@ -264,7 +261,6 @@ function me_booking(string $ref): void
     view('me/booking', [
         'title' => $ref, 'user' => $user, 'b' => $b,
         'fareLabels' => q('select code, label from app.fare_types')->fetchAll(PDO::FETCH_KEY_PAIR),
-        'paying' => isset($_GET['paid']) && $b['status'] === 'held',
     ], 'app');
 }
 
@@ -286,82 +282,6 @@ function my_reservation_cancel(): void
             : "Booking {$ref} cancelled.");
     } catch (PDOException $e) {
         flash('error', db_fail_message($e));
-    }
-    redirect($back);
-}
-
-function me_pay(string $ref): void
-{
-    $user = require_login();
-    $back = '/me/reservations/' . $ref;
-    if (!paymongo_enabled()) {
-        flash('error', 'Online payment is not set up yet. Please pay at the port ticket counter.');
-        redirect($back);
-    }
-    try {
-        $url = tx(function () use ($ref, $user, $back) {
-            $b = q("select b.id, b.status::text as status, b.hold_expires_at > now() as live, b.total_centavos, b.pax_count,
-                           o.name || ' to ' || d.name as route, t.departure_at
-                    from app.bookings b join app.trips t on t.id = b.trip_id join app.routes r on r.id = t.route_id
-                    join app.ports o on o.id = r.origin_port_id join app.ports d on d.id = r.destination_port_id
-                    where b.reference = ? and b.user_id = ? for update of b", [$ref, $user['id']])->fetch();
-            if (!$b) throw new UserError('Booking not found.');
-            if ($b['status'] !== 'held' || !$b['live']) throw new UserError('This booking is no longer waiting for payment.');
-
-            // Reuse an open checkout so one booking can't be paid in two tabs.
-            $open = q("select raw->'data'->'attributes'->>'checkout_url' from app.payments
-                       where booking_id = ? and provider = 'paymongo' and status = 'pending' order by id desc limit 1", [$b['id']])->fetchColumn();
-            if ($open) return $open;
-
-            $site = rtrim(env('APP_URL') ?? ('https://' . ($_SERVER['HTTP_HOST'] ?? 'localhost')), '/');
-            $res = paymongo('POST', 'checkout_sessions', ['data' => ['attributes' => [
-                'line_items' => [[
-                    'currency' => 'PHP', 'amount' => (int) $b['total_centavos'], 'quantity' => 1,
-                    'name' => "{$b['route']} · " . ph_time($b['departure_at'], 'M j, g:i A') . " · {$b['pax_count']} pax",
-                ]],
-                'payment_method_types' => ['gcash', 'paymaya', 'card'],
-                'description' => "SakayCaluya booking {$ref}",
-                'reference_number' => $ref,
-                'success_url' => "{$site}{$back}?paid=1",
-                'cancel_url' => "{$site}{$back}",
-                'send_email_receipt' => true,
-                'show_line_items' => true,
-                'metadata' => ['booking_reference' => $ref],
-            ]]]);
-            q("insert into app.payments (booking_id, provider, checkout_session_id, amount_centavos, raw, created_by)
-               values (?, 'paymongo', ?, ?, ?::jsonb, ?)", [$b['id'], $res['data']['id'], $b['total_centavos'], json_encode($res), $user['id']]);
-            return $res['data']['attributes']['checkout_url'];
-        }, $user['id']);
-    } catch (Throwable $e) {
-        if (!$e instanceof UserError) error_log('Start payment failed: ' . $e->getMessage());
-        flash('error', $e instanceof UserError ? $e->getMessage() : 'We could not open the payment page. Please try again.');
-        redirect($back);
-    }
-    if (!is_string($url) || !str_starts_with($url, 'https://')) redirect($back);
-    redirect($url);
-}
-
-function me_pay_check(string $ref): void
-{
-    $user = require_login();
-    $back = '/me/reservations/' . $ref;
-    $session = q("select p.checkout_session_id from app.payments p join app.bookings b on b.id = p.booking_id
-                  where b.reference = ? and b.user_id = ? and p.provider = 'paymongo' order by p.id desc limit 1",
-        [$ref, $user['id']])->fetchColumn();
-    if (!$session || !paymongo_enabled()) {
-        flash('info', 'No online payment found for this booking yet.');
-        redirect($back);
-    }
-    try {
-        $result = paymongo_sync($session);
-        flash($result === null ? 'info' : 'success', match ($result) {
-            null => 'Payment not received yet. If you paid, wait a minute and check again.',
-            'CONFIRMED', 'ALREADY_PROCESSED' => 'Payment received. Your trip is confirmed.',
-            default => 'Payment received, but the seats were gone. A full refund is on its way.',
-        });
-    } catch (Throwable $e) {
-        error_log('Payment check failed: ' . $e->getMessage());
-        flash('error', 'Could not check the payment right now. Try again in a minute.');
     }
     redirect($back);
 }

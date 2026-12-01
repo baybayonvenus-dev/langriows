@@ -85,9 +85,9 @@ $cancelFee = (int) $settings['cancel_fee_percent'];
     <div class="accordion faq" id="faqSchedules">
       <?php foreach ([
           ['door-closed', 'When does online booking close?', "{$settings['online_cutoff_minutes']} minutes before departure. After that, buy at the port counter if seats are left."],
-          ['hourglass-split', 'How long are my seats held?', "For {$settings['hold_minutes']} minutes while you pay. Unpaid seats go back on sale."],
-          ['x-circle', 'Can I cancel?', "Yes, in My Bookings. Cancel {$cancelHours}+ hours before departure for a refund minus {$cancelFee}%."],
-          ['cloud-lightning-rain', 'Trip cancelled for weather?', 'You get a full refund and a notification.'],
+          ['qr-code', 'When do I pay?', 'Your reservation stays active until you cancel or the trip departs. Show your QR to the collector, then pay cash before check-in.'],
+          ['x-circle', 'Can I cancel?', 'Yes, in My Bookings before departure. An unpaid reservation has no charge to refund.'],
+          ['cloud-lightning-rain', 'Trip cancelled for weather?', 'Your reservation is cancelled and you get a notification. Any collected fare is refunded.'],
           ['emoji-smile', 'Do infants need a ticket?', 'Yes. Infants ride free but must be listed on the manifest.'],
       ] as $i => [$ic, $q, $a]): ?>
         <div class="accordion-item">

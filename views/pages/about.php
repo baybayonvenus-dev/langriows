@@ -25,7 +25,7 @@
         <p class="text-muted">Passengers used to line up without knowing if a seat was left. Now every trip, seat and fare is online.</p>
         <ul class="check-list">
           <li><?= icon('check-circle-fill') ?>Live seat count, every trip</li>
-          <li><?= icon('check-circle-fill') ?>GCash, Maya or card</li>
+          <li><?= icon('check-circle-fill') ?>Reserve online, pay cash after scanning</li>
           <li><?= icon('check-circle-fill') ?>Digital Coast Guard manifest</li>
         </ul>
         <?php if ($stats): ?>

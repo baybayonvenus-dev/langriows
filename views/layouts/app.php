@@ -42,7 +42,7 @@ $logoutForm = static fn(string $class) => '<form method="post" action="/logout" 
       </a>
     <?php endforeach ?>
   </nav>
-  <a class="u-cta" href="/me/book"><?= icon('ticket-perforated') ?><span>Where to next?</span><strong>Book a trip <?= icon('arrow-right') ?></strong></a>
+  <?php if (!str_starts_with(path(), '/me/book')): ?><a class="u-cta" href="/me/book"><?= icon('ticket-perforated') ?><span>Where to next?</span><strong>Book a trip <?= icon('arrow-right') ?></strong></a><?php endif ?>
   <div class="u-nav mt-2"><?= $logoutForm('') ?></div>
 </aside>
 

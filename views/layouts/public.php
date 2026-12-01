@@ -51,7 +51,7 @@ $nav = [['/', 'house', 'Home'], ['/schedules', 'calendar3', 'Schedules'], ['/fle
         <a class="brand mb-3" href="/"><?= logo_svg(40) ?><span class="brand-word">Sakay<span>Caluya</span></span></a>
         <p class="mb-3">Inter-island boat trips from Caluya, Antique.</p>
         <div class="footer-badges">
-          <span><?= icon('qr-code') ?>E-ticket</span><span><?= icon('wallet2') ?>GCash</span><span><?= icon('shield-check') ?>Coast Guard</span>
+          <span><?= icon('qr-code') ?>E-ticket</span><span><?= icon('wallet2') ?>Pay in person</span><span><?= icon('shield-check') ?>Coast Guard</span>
         </div>
       </div>
       <div class="col-6 col-lg-2">

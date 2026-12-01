@@ -117,22 +117,6 @@ document.addEventListener('DOMContentLoaded', () => {
     else img.addEventListener('error', fail);
   });
 
-  // Seat-hold countdowns
-  $$('[data-countdown]').forEach((el) => {
-    const end = Date.parse(el.dataset.countdown);
-    let timer;
-    const tick = () => {
-      const s = Math.max(0, Math.round((end - Date.now()) / 1000));
-      el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-      if (s === 0) {
-        clearInterval(timer);
-        el.closest('[data-hold]')?.classList.add('is-expired');
-      }
-    };
-    tick();
-    timer = setInterval(tick, 1000);
-  });
-
   // Copy booking reference
   $$('[data-copy]').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -151,20 +135,6 @@ document.addEventListener('DOMContentLoaded', () => {
   $$('tr[data-href]').forEach((tr) => tr.addEventListener('click', (ev) => {
     if (!ev.target.closest('a, button, form, input, select')) location.href = tr.dataset.href;
   }));
-
-  // Waiting for a payment webhook: refresh a few times
-  const poll = $('[data-poll]');
-  try {
-    if (poll) {
-      const tries = Number(sessionStorage.getItem('pollTries') || 0);
-      if (tries < 12) {
-        sessionStorage.setItem('pollTries', String(tries + 1));
-        setTimeout(() => location.reload(), Number(poll.dataset.poll));
-      }
-    } else {
-      sessionStorage.removeItem('pollTries');
-    }
-  } catch { /* storage blocked: the "Check now" button still works */ }
 
   // QR tickets
   if (window.qrcode) {
