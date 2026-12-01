@@ -2,7 +2,7 @@
   "functions": {
     "api/index.php": {
       "runtime": "vercel-php@0.8.0",
-      "excludeFiles": "{public/vendor/**,public/css/**,public/js/**,db/**,docs/**,tests/**,WS10LANGRIO/**}"
+      "excludeFiles": "{public/vendor/**,public/css/**,public/js/**,db/**,docs/**,tests/**,WS10LANGRIO/**,tools/**}"
     }
   },
   "regions": ["hnd1"],

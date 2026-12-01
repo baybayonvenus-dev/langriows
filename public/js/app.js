@@ -52,6 +52,43 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Forms with data-check: catch empty or wrong fields in the browser, so a mistake does not reload the page and clear the passwords
+  function setFieldError(el, msg) {
+    el.classList.toggle('is-invalid', Boolean(msg));
+    const box = el.closest('.mb-2, .mb-3, .mb-4') || el.parentElement;
+    box.querySelector('.invalid-feedback')?.remove();
+    if (!msg) return;
+    const div = document.createElement('div');
+    div.className = 'invalid-feedback d-block';
+    div.innerHTML = '<i class="bi bi-exclamation-circle" aria-hidden="true"></i> ';
+    div.append(msg);
+    box.append(div);
+  }
+  document.addEventListener('submit', (ev) => {
+    const form = ev.target;
+    if (!form.matches('form[data-check]')) return;
+    const { password, password_confirm: again, mobile } = form.elements;
+    if (password && again) again.setCustomValidity(again.value && again.value !== password.value ? 'Passwords do not match.' : '');
+    if (mobile) mobile.setCustomValidity(/^(09\d{9}|639\d{9})$/.test(mobile.value.replace(/\D/g, '')) ? '' : 'Use a PH mobile number, like 0917 123 4567.');
+    const fields = [...form.elements].filter((el) => el.willValidate && el.matches('input, select, textarea'));
+    fields.forEach((el) => setFieldError(el, el.validity.valid ? '' : el.dataset.msg || el.validationMessage));
+    const bad = fields.filter((el) => !el.validity.valid);
+    if (bad.length) {
+      ev.preventDefault();
+      bad[0].focus();
+    }
+  });
+  document.addEventListener('input', (ev) => {
+    const el = ev.target;
+    if (el.classList?.contains('is-invalid') && el.form?.matches('form[data-check]')) setFieldError(el, '');
+  });
+
+  // 6-digit code box: digits only, and send the form when all 6 are in (typed or pasted)
+  $$('.otp-input').forEach((el) => el.addEventListener('input', () => {
+    el.value = el.value.replace(/\D/g, '').slice(0, 6);
+    if (el.value.length === 6) el.form.requestSubmit();
+  }));
+
   // No double submits: disable the button after the first click
   document.addEventListener('submit', (ev) => {
     if (ev.defaultPrevented) return;

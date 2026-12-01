@@ -1,7 +1,7 @@
 <?php /** @var array $errors */ ?>
 <h1 class="h4 fw-bold mb-1">Set a new password</h1>
 <p class="text-muted mb-4"><?= icon('shield-lock') ?> 8 characters or more.</p>
-<form method="post" action="/reset-password" novalidate>
+<form method="post" action="/reset-password" novalidate data-check>
   <?= csrf_field() ?>
   <div class="mb-3">
     <label class="form-label" for="password">New password</label>

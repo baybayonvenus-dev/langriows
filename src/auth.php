@@ -26,6 +26,7 @@ function supabase_auth(string $path, array $body, string $method = 'POST', ?stri
 }
 
 const AUTH_DOWN = 'We cannot reach the login service right now. Please try again in a minute.';
+const EMAIL_UNCONFIRMED = 'Please confirm your email first. Enter the 6-digit code we sent you.';
 
 function current_user(): ?array
 {
@@ -99,7 +100,7 @@ function check_password(string $email, string $password): array
         record_login_attempt($email, false);
         return [null, match (true) {
             $status === 429 => 'Too many tries. Wait a few minutes, then try again.',
-            ($res['error_code'] ?? '') === 'email_not_confirmed' => 'Please confirm your email first. Check your inbox for our link.',
+            ($res['error_code'] ?? '') === 'email_not_confirmed' => EMAIL_UNCONFIRMED,
             default => 'Wrong email or password.',
         }, null];
     }

@@ -9,7 +9,7 @@
   </div>
 <?php endif ?>
 
-<form method="post" action="/admin/login" novalidate>
+<form method="post" action="/admin/login" novalidate data-check>
   <?= csrf_field() ?>
   <input type="hidden" name="next" value="<?= e($next) ?>">
   <div class="mb-3">

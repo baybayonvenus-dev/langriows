@@ -6,7 +6,7 @@
   <div class="alert alert-danger d-flex gap-2" role="alert"><?= icon('exclamation-octagon') ?><span><?= e($errors['form']) ?></span></div>
 <?php endif ?>
 
-<form method="post" action="/login" novalidate>
+<form method="post" action="/login" novalidate data-check>
   <?= csrf_field() ?>
   <input type="hidden" name="next" value="<?= e($next) ?>">
   <div class="mb-3">

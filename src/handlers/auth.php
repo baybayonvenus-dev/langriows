@@ -23,6 +23,11 @@ function login_submit(): void
         return;
     }
     [$userId, $error] = check_password($email, $password);
+    if ($error === EMAIL_UNCONFIRMED) {
+        $_SESSION['verify_email'] = $email;
+        flash('info', $error);
+        redirect('/verify');
+    }
     if ($error) {
         login_form(['form' => $error], $old);
         return;
@@ -107,7 +112,56 @@ function register_submit(): void
         flash('success', 'Account created. Welcome aboard!');
         redirect('/me');
     }
-    view('auth/check-email', ['title' => 'Check your email', 'email' => $in['email'], 'reason' => 'signup'], 'auth');
+    $_SESSION['verify_email'] = $in['email'];
+    redirect('/verify');
+}
+
+// ---------------------------------------------------------------- 6-digit email code after sign-up
+// The code comes from Supabase's "Confirm signup" email template ({{ .Token }}); see docs/email-code.html.
+
+function verify_form(string $error = ''): void
+{
+    $email = session_ok(false) ? ($_SESSION['verify_email'] ?? '') : '';
+    if ($email === '') redirect('/register');
+    view('auth/verify', ['title' => 'Enter your code', 'email' => $email, 'error' => $error], 'auth', $error ? 422 : 200);
+}
+
+function verify_submit(): void
+{
+    $email = $_SESSION['verify_email'] ?? '';
+    $code = preg_replace('/\D/', '', input('code'));
+    if ($email === '') redirect('/register');
+    if (strlen($code) !== 6) {
+        verify_form('Enter the 6-digit code from your email.');
+        return;
+    }
+    [$status, $res] = supabase_auth('verify', ['type' => 'email', 'email' => $email, 'token' => $code]);
+    if ($status !== 200 || empty($res['user']['id'])) {
+        verify_form(match (true) {
+            $status === 0 => AUTH_DOWN,
+            $status === 429 => 'Too many tries. Wait a few minutes, then try again.',
+            default => 'That code is wrong or expired. Check it, or send a new one.',
+        });
+        return;
+    }
+    unset($_SESSION['verify_email']);
+    log_in($res['user']['id']);
+    flash('success', 'Email confirmed. Welcome aboard!');
+    redirect('/me');
+}
+
+function verify_resend(): void
+{
+    $email = $_SESSION['verify_email'] ?? '';
+    if ($email === '') redirect('/register');
+    [$status] = supabase_auth('resend', ['type' => 'signup', 'email' => $email]);
+    match (true) {
+        $status === 0 => flash('error', AUTH_DOWN),
+        $status === 429 => flash('error', 'Please wait a minute before asking for another code.'),
+        $status >= 400 => flash('error', 'We could not send a new code. Try again soon.'),
+        default => flash('success', 'New code sent. Check your inbox.'),
+    };
+    redirect('/verify');
 }
 
 const CONFIRM_TYPES = ['email', 'signup', 'recovery'];
@@ -209,7 +263,7 @@ function admin_login_form(array $errors = [], array $old = []): void
 {
     $u = current_user();
     if (!$errors && $u && in_array($u['role'], ['staff', 'admin'], true)) redirect('/admin');
-    view('auth/admin-login', ['title' => 'Staff sign in', 'errors' => $errors, 'old' => $old,
+    view('auth/admin-login', ['title' => 'Staff sign in', 'staffAuth' => true, 'errors' => $errors, 'old' => $old,
         'next' => safe_next($old['next'] ?? $_GET['next'] ?? null, '/admin')], 'auth', $errors ? 422 : 200);
 }
 

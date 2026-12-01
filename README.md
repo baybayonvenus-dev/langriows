@@ -40,9 +40,11 @@ Staff see Dashboard, Bookings and Trips & Check-in. Admins see everything.
    - `003_cron.sql` needs the `pg_cron` extension (Database > Extensions).
 3. **Authentication > URL Configuration**: set **Site URL** to your Vercel URL (for local dev, `http://localhost:8000`).
 4. **Authentication > Emails > Templates**. PHP can't read Supabase's default `#access_token` links, so change two templates:
-   - **Confirm signup**: `<a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email">Confirm my email</a>`
+   - **Confirm signup**: paste the body of [docs/email-code.html](docs/email-code.html) and set the subject to `Your SakayCaluya code: {{ .Token }}`. New users get a 6-digit code and type it on the `/verify` page. Keep **Email OTP Length** at 6 (Authentication > Providers > Email).
    - **Reset password**: `<a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery">Reset my password</a>`
-5. **Authentication > Emails > SMTP Settings**: add a real email sender (for example Resend). The built-in sender is for testing only.
+5. **Authentication > Emails > SMTP Settings**: add a real email sender. The built-in sender is for testing only. To send from a Gmail or Google Workspace address:
+   - Host `smtp.gmail.com`, port `465`, username = the full email address, password = a Google **App password** (Google Account > Security > App passwords), sender email = the same address.
+   - The password goes only in Supabase. Never put it in this repo or in Vercel.
 6. Register on the site, then make yourself admin in the SQL Editor, and sign in at `/admin/login`:
    ```sql
    update app.profiles set role = 'admin'
