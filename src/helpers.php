@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const ASSET_V = '9';  // bump after changing CSS, JS or photos (static files are cached for a year)
+const ASSET_V = '10';  // bump after changing CSS, JS or photos (static files are cached for a year)
 
 // SAMPLE contact details: replace with the operator's real ones.
 const CONTACT = [
