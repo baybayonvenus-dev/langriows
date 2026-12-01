@@ -1,5 +1,5 @@
 <?php
-/** @var array $user @var array $trip @var array $manifest @var ?array $scanTicket @var ?array $scanReview @var array $boats @var array $fares @var array $errors @var array $old @var string $key */
+/** @var array $user @var array $trip @var array $manifest @var ?array $scanTicket @var ?array $scanReview @var array $boats @var array $fares @var array $errors @var array $old @var string $key @var int $collected */
 $statusTone = ['scheduled' => ['blue', 'calendar-check'], 'boarding' => ['amber', 'door-open'], 'departed' => ['violet', 'arrow-up-right'], 'arrived' => ['green', 'flag'], 'cancelled' => ['red', 'x-octagon']];
 [$tone, $ic] = $statusTone[$trip['status']];
 $open = in_array($trip['status'], ['scheduled', 'boarding'], true);
@@ -40,16 +40,25 @@ $admin = is_admin($user);
     <?php if ($open): ?>
       <section class="a-panel scan-panel">
         <div class="a-panel-head"><h2><?= icon('qr-code-scan') ?>Collector check-in</h2></div>
-        <form class="p-3" method="post" action="/admin/trips/<?= (int) $trip['id'] ?>" data-scan-form>
+        <form class="p-3" method="post" action="/admin/trips/<?= (int) $trip['id'] ?>" data-scan-form data-jsqr="<?= e(asset('vendor/jsQR.js')) ?>">
           <?= csrf_field() ?><input type="hidden" name="action" value="scan">
-          <video class="scan-video" data-scan-video playsinline muted hidden></video>
-          <label class="form-label" for="scan-ref">Scan QR or type reference</label>
-          <div class="input-icon mb-2"><?= icon('upc-scan') ?><input class="form-control form-control-lg text-uppercase" id="scan-ref" name="reference" placeholder="SC-XXXXXX" autocomplete="off" autofocus required maxlength="9"></div>
-          <div class="d-flex gap-2">
-            <button class="btn btn-primary flex-fill" type="submit"><?= icon('search') ?>Review ticket</button>
-            <button class="btn btn-soft" type="button" data-scan-start hidden title="Use camera"><?= icon('camera') ?></button>
+          <div class="scan-actions">
+            <button class="btn btn-primary" type="button" data-scan-start><?= icon('camera') ?>Scan QR</button>
+            <label class="btn btn-soft scan-upload" for="scan-file"><?= icon('image') ?>Upload photo</label>
+            <input class="visually-hidden" type="file" id="scan-file" accept="image/*" data-scan-file>
           </div>
-          <p class="small text-muted mt-2 mb-0">1. Scan ticket &nbsp; 2. Confirm cash &nbsp; 3. Check in</p>
+          <div class="scan-box" data-scan-box hidden>
+            <video data-scan-video playsinline muted></video>
+            <span class="scan-frame" aria-hidden="true"></span>
+            <button class="btn btn-light btn-sm scan-stop" type="button" data-scan-stop><?= icon('x-lg') ?>Stop</button>
+          </div>
+          <p class="scan-status" data-scan-status role="status" aria-live="polite"><?= icon('info-circle') ?><span>Scan the passenger's QR ticket, or upload a photo or screenshot of it.</span></p>
+          <div class="scan-or"><span>or type the reference</span></div>
+          <div class="d-flex gap-2">
+            <div class="input-icon flex-fill"><?= icon('upc-scan') ?><input class="form-control text-uppercase" id="scan-ref" name="reference" placeholder="SC-XXXXXX" autocomplete="off" required maxlength="40" aria-label="Booking reference"></div>
+            <button class="btn btn-dark-navy" type="submit"><?= icon('search') ?>Review</button>
+          </div>
+          <ol class="scan-steps"><li class="<?= $scanTicket ? 'done' : 'active' ?>">1 · Scan</li><li class="<?= $scanTicket ? 'active' : '' ?>">2 · Confirm cash</li><li>3 · Check in</li></ol>
         </form>
       </section>
 
@@ -108,6 +117,29 @@ $admin = is_admin($user);
           <button class="btn btn-primary w-100" type="submit"><?= icon('ticket-perforated') ?>Reserve · <span data-total><?= money((int) $trip['fare_centavos'] * $walkPax) ?></span></button>
           <p class="small text-muted mt-2 mb-0">Issue the QR ticket first. The collector scans it before collecting cash.</p>
         </form>
+      </section>
+    <?php else: ?>
+      <?php $flow = ['scheduled' => ['calendar-check', 'Scheduled'], 'boarding' => ['door-open', 'Boarding'], 'departed' => ['arrow-up-right', 'Departed'], 'arrived' => ['flag', 'Arrived']];
+        $at = array_search($trip['status'], array_keys($flow), true); ?>
+      <section class="a-panel">
+        <div class="a-panel-head"><h2><?= icon('clipboard-data') ?>Trip summary</h2><?= pill($tone, ucfirst($trip['status']), $ic) ?></div>
+        <div class="p-3">
+          <?php if ($at === false): ?>
+            <div class="status-banner tone-red mb-3"><?= icon('x-octagon') ?><div><strong>Trip cancelled</strong><span><?= e($trip['cancel_reason'] ?? 'Cancelled by the operator.') ?></span></div></div>
+          <?php else: ?>
+            <ol class="timeline mb-3">
+              <?php $i = 0; foreach ($flow as [$fic, $label]): ?>
+                <li class="<?= $i++ <= $at ? 'done' : '' ?>"><span><?= icon($fic) ?></span><?= e($label) ?></li>
+              <?php endforeach ?>
+            </ol>
+          <?php endif ?>
+          <div class="summary-row"><span><?= icon('cash-stack') ?> Collected</span><strong><?= money($collected) ?></strong></div>
+          <div class="summary-row"><span><?= icon('check2-circle') ?> Boarded</span><strong><?= $boarded ?> of <?= count($manifest) ?></strong></div>
+          <div class="summary-row"><span><?= icon('person-x') ?> No-shows</span><strong><?= $noShow ?></strong></div>
+          <div class="summary-row border-0"><span><?= icon('people') ?> Seats used</span><strong><?= (int) $trip['capacity'] ? (int) round($boarded / (int) $trip['capacity'] * 100) : 0 ?>%</strong></div>
+          <button class="btn btn-soft w-100 mt-3" type="button" data-print><?= icon('printer') ?>Print manifest</button>
+          <p class="small text-muted mt-2 mb-0"><?= icon('lock') ?> Check-in and walk-in reservations close when a trip departs.</p>
+        </div>
       </section>
     <?php endif ?>
 

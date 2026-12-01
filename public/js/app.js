@@ -298,6 +298,43 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }));
 
+  // Boat photo: shrink it in the browser (max 1200px wide) before upload, and show a preview
+  $$('[data-photo-input]').forEach((input) => {
+    const form = input.form;
+    const img = $('[data-photo-img]', form);
+    const select = $('[data-photo-select]', form);
+    const note = $('[data-photo-note]', form);
+    const show = (src) => { img.src = src || ''; img.hidden = !src; };
+    input.addEventListener('change', async () => {
+      const file = input.files[0];
+      if (!file) return;
+      try {
+        const bmp = await createImageBitmap(file);
+        const scale = Math.min(1, 1200 / bmp.width);
+        const c = document.createElement('canvas');
+        c.width = Math.round(bmp.width * scale);
+        c.height = Math.round(bmp.height * scale);
+        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+        let blob = await new Promise((r) => c.toBlob(r, 'image/webp', 0.82));
+        if (!blob || blob.type !== 'image/webp') blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82));  // Safari has no WebP encoder
+        if (blob && blob.size < file.size) {
+          const dt = new DataTransfer();
+          dt.items.add(new File([blob], file.name.replace(/\.\w+$/, '') + (blob.type === 'image/webp' ? '.webp' : '.jpg'), { type: blob.type }));
+          input.files = dt.files;
+        }
+        show(c.toDataURL('image/jpeg', 0.7));
+      } catch {
+        show('');  // the original file still uploads; the server checks it
+      }
+      if (select) select.value = '';
+      if (note) note.textContent = `Ready to upload: ${input.files[0].name} (${Math.max(1, Math.round(input.files[0].size / 1024))} KB). Press Save.`;
+    });
+    select?.addEventListener('change', () => {
+      input.value = '';
+      show(select.value ? (select.value.startsWith('https://') ? select.value : `/img/${encodeURIComponent(select.value)}`) : '');
+    });
+  });
+
   // Schedules: picking a trip fills the reservation summary
   const summary = $('[data-summary]');
   if (summary) {
@@ -357,35 +394,170 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') layout.classList.remove('open'); });
   }
 
-  // Check-in: phone camera QR scan where the browser supports BarcodeDetector (Android Chrome)
+  // Check-in: read the ticket QR from the camera or from a photo. Uses the browser's BarcodeDetector when it has one
+  // (Android Chrome) and the jsQR library everywhere else (iPhone, Windows, Firefox), loaded only when needed.
   const scanForm = $('[data-scan-form]');
-  if (scanForm && 'BarcodeDetector' in window && navigator.mediaDevices?.getUserMedia) {
-    const startBtn = $('[data-scan-start]', scanForm);
-    const video = $('[data-scan-video]', scanForm);
+  if (scanForm) {
     const input = $('input[name="reference"]', scanForm);
-    startBtn.hidden = false;
-    startBtn.addEventListener('click', async () => {
+    const video = $('[data-scan-video]', scanForm);
+    const box = $('[data-scan-box]', scanForm);
+    const status = $('[data-scan-status] span', scanForm);
+    const fileInput = $('[data-scan-file]', scanForm);
+    const REF = /SC-[A-Z0-9]{6}/;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    let detector = null;
+    try { if ('BarcodeDetector' in window) detector = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch { detector = null; }
+    let jsqr = null;
+    const loadJsQR = () => (jsqr ??= new Promise((resolve, reject) => {
+      if (window.jsQR) return resolve();
+      const s = document.createElement('script');
+      s.src = scanForm.dataset.jsqr;
+      s.onload = resolve;
+      s.onerror = () => { jsqr = null; reject(new Error('jsQR')); };
+      document.head.append(s);
+    }));
+    let stream = null;
+    let readId = 0;
+    const say = (msg, bad = false) => {
+      status.textContent = msg;
+      status.parentElement.classList.toggle('is-bad', bad);
+    };
+    const stop = () => {
+      stream?.getTracks().forEach((t) => t.stop());
+      stream = null;
+      box.hidden = true;
+    };
+    // Reads one QR with jsQR from the middle `crop` share of the picture, scaled to at most `max` pixels
+    const readCanvas = (source, w, h, max, colors, crop = 1) => {
+      const sw = w * crop, sh = h * crop;
+      const scale = Math.min(1, max / Math.max(sw, sh));
+      canvas.width = Math.max(1, Math.round(sw * scale));
+      canvas.height = Math.max(1, Math.round(sh * scale));
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(source, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-        video.srcObject = stream;
-        video.hidden = false;
-        await video.play();
-        const loop = async () => {
-          const codes = await detector.detect(video).catch(() => []);
-          const ref = codes.map((c) => c.rawValue.trim().toUpperCase()).find((v) => /^SC-[A-Z0-9]{6}$/.test(v));
-          if (ref) {
-            stream.getTracks().forEach((t) => t.stop());
-            input.value = ref;
-            scanForm.requestSubmit();
-            return;
-          }
-          requestAnimationFrame(loop);
-        };
-        loop();
+        return window.jsQR(img.data, img.width, img.height, { inversionAttempts: colors })?.data || '';
       } catch {
-        showToast('Camera not available. Type the reference instead.', 'error');
+        return '';  // jsQR can throw on odd pictures; treat it as "not found"
+      }
+    };
+    // Photos: try the browser first, then jsQR at a few sizes (small QR in a big photo needs more pixels)
+    const readImage = async (source, w, h) => {
+      if (detector) {
+        const codes = await detector.detect(source).catch(() => []);
+        if (codes.length) return codes.map((c) => c.rawValue).join('\n');
+      }
+      await loadJsQR();
+      const big = Math.max(w, h);
+      const started = performance.now();
+      // Whole photo, then the middle half zoomed in (a small QR), then more pixels, then light-on-dark codes
+      for (const [max, colors, crop] of [[1000, 'dontInvert', 1], [1000, 'dontInvert', 0.5], [1800, 'dontInvert', 1], [1000, 'attemptBoth', 1]]) {
+        if (crop === 1 && max > 1000 && big <= 1000) continue;  // a small picture is already read at full size
+        const text = readCanvas(source, w, h, max, colors, crop);
+        if (text) return text;
+        if (performance.now() - started > 8000) break;
+        await new Promise((r) => setTimeout(r));  // let the page update between tries
+      }
+      return '';
+    };
+    // createImageBitmap where it works; an <img> from a data: URL otherwise (older Safari)
+    const openPicture = async (file) => {
+      try {
+        return await createImageBitmap(file);
+      } catch {
+        const url = await new Promise((resolve, reject) => {
+          const fr = new FileReader();
+          fr.onload = () => resolve(fr.result);
+          fr.onerror = reject;
+          fr.readAsDataURL(file);
+        });
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        return img;
+      }
+    };
+    const accept = (text) => {
+      const ref = (String(text).toUpperCase().match(REF) || [])[0];
+      if (!ref) return false;
+      stop();
+      input.value = ref;
+      say(`Found ${ref}. Opening the ticket…`);
+      navigator.vibrate?.(60);
+      scanForm.requestSubmit();
+      return true;
+    };
+
+    $('[data-scan-start]', scanForm).addEventListener('click', async () => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        say('This browser cannot open the camera. Upload a photo of the QR instead.', true);
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
+        });
+        video.srcObject = stream;
+        box.hidden = false;
+        await video.play();
+        say('Point the camera at the QR code. Hold steady.');
+        if (!detector) await loadJsQR();
+        let lastWrong = 0;
+        const tick = async () => {
+          if (!stream) return;
+          if (video.readyState >= 2 && video.videoWidth) {
+            let text = '';
+            if (detector) {
+              const codes = await detector.detect(video).catch(() => []);
+              text = codes.map((c) => c.rawValue).join('\n');
+            } else {
+              text = readCanvas(video, video.videoWidth, video.videoHeight, 720, 'dontInvert', 0.8);  // the area inside the frame
+            }
+            if (text && !accept(text) && Date.now() - lastWrong > 2500) {
+              lastWrong = Date.now();
+              say('That QR is not a SakayCaluya ticket. Scan the ticket QR.', true);
+            }
+          }
+          if (stream) setTimeout(tick, 120);  // about 8 reads a second keeps phones cool
+        };
+        tick();
+      } catch (err) {
+        stop();
+        say(err?.name === 'NotAllowedError'
+          ? 'Camera access is blocked. Allow the camera in the browser, or upload a photo of the QR.'
+          : 'Camera not available. Upload a photo of the QR or type the reference.', true);
       }
     });
+    $('[data-scan-stop]', scanForm).addEventListener('click', () => {
+      stop();
+      say('Camera stopped. Scan again, upload a photo, or type the reference.');
+    });
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files[0];
+      fileInput.value = '';
+      if (!file) return;
+      stop();
+      say('Reading the photo…');
+      const id = ++readId;
+      try {
+        const pic = await openPicture(file);
+        const text = await readImage(pic, pic.width || pic.naturalWidth, pic.height || pic.naturalHeight);
+        if (id !== readId) return;  // a newer photo was picked meanwhile
+        if (!text) say('No QR code found in that photo. Try a sharper, closer picture of the QR.', true);
+        else if (!accept(text)) say('That QR is not a SakayCaluya ticket.', true);
+      } catch {
+        say('Could not read that picture. Try another photo or type the reference.', true);
+      }
+    });
+
+    // Typed or pasted text (or a USB scanner that types): keep just the reference
+    input.addEventListener('change', () => {
+      const ref = (input.value.toUpperCase().match(REF) || [])[0];
+      if (ref) input.value = ref;
+    });
+    window.addEventListener('pagehide', stop);
   }
 });

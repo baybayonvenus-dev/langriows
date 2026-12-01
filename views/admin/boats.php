@@ -4,7 +4,7 @@ $seats = array_sum(array_map(fn($b) => $b['status'] === 'active' ? (int) $b['pas
 $boatForm = function (?array $b) use ($photos): string {
     $amen = $b ? explode(',', trim($b['amenities'], '{}')) : ['life_vests'];
     ob_start(); ?>
-    <form class="modal-content" method="post" action="/admin/boats">
+    <form class="modal-content" method="post" action="/admin/boats" enctype="multipart/form-data">
       <?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) ($b['id'] ?? 0) ?>">
       <div class="modal-header"><h2 class="modal-title h5"><?= icon($b ? 'pencil-square' : 'plus-circle', 'text-primary') ?> <?= $b ? e($b['name']) : 'Add boat' ?></h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
       <div class="modal-body row g-3">
@@ -13,7 +13,27 @@ $boatForm = function (?array $b) use ($photos): string {
         <div class="col-md-5"><label class="form-label">MARINA reg. no.</label><input class="form-control text-uppercase" name="marina_reg_no" required value="<?= e($b['marina_reg_no'] ?? '') ?>"></div>
         <div class="col-md-3"><label class="form-label">Seats</label><input class="form-control" type="number" min="1" max="2000" name="passenger_capacity" required value="<?= (int) ($b['passenger_capacity'] ?? 40) ?>"></div>
         <div class="col-md-4"><label class="form-label">Status</label><select class="form-select" name="status"><?php foreach (['active', 'maintenance', 'retired'] as $s): ?><option<?= ($b['status'] ?? 'active') === $s ? ' selected' : '' ?>><?= $s ?></option><?php endforeach ?></select></div>
-        <div class="col-12"><label class="form-label">Photo</label><select class="form-select" name="photo_path"><option value="">No photo</option><?php foreach ($photos as $p): ?><option<?= ($b['photo_path'] ?? '') === $p ? ' selected' : '' ?>><?= e($p) ?></option><?php endforeach ?></select></div>
+        <?php $cur = (string) ($b['photo_path'] ?? ''); $fid = 'boat-photo-' . (int) ($b['id'] ?? 0); ?>
+        <div class="col-12">
+          <span class="form-label d-block">Photo</span>
+          <div class="photo-pick">
+            <div class="photo-pick-preview">
+              <span class="photo-pick-empty"><?= icon('image') ?><small>No photo yet</small></span>
+              <img data-photo-img alt="" src="<?= $cur !== '' ? e(img_url($cur)) : '' ?>"<?= $cur !== '' ? '' : ' hidden' ?>>
+            </div>
+            <div class="photo-pick-body">
+              <label class="btn btn-primary btn-sm photo-pick-upload" for="<?= $fid ?>"><?= icon('upload') ?>Upload photo</label>
+              <input class="visually-hidden" type="file" id="<?= $fid ?>" name="photo_file" accept="image/jpeg,image/png,image/webp" data-photo-input>
+              <small class="d-block text-muted mt-2" data-photo-note>JPG, PNG or WebP. Large photos are shrunk before upload.</small>
+              <label class="form-label mt-3 mb-1 small" for="<?= $fid ?>-pick">Or pick a saved photo</label>
+              <select class="form-select form-select-sm" id="<?= $fid ?>-pick" name="photo_path" data-photo-select>
+                <option value="">No photo</option>
+                <?php if (str_starts_with($cur, 'https://')): ?><option value="<?= e($cur) ?>" selected>Current uploaded photo</option><?php endif ?>
+                <?php foreach ($photos as $p): ?><option value="<?= e($p) ?>"<?= $cur === $p ? ' selected' : '' ?>><?= e($p) ?></option><?php endforeach ?>
+              </select>
+            </div>
+          </div>
+        </div>
         <div class="col-12"><span class="form-label d-block">Amenities</span><div class="amenity-picks">
           <?php foreach (AMENITIES as $code => [$ic, $label]): ?>
             <label class="amenity-pick"><input type="checkbox" name="amenities[]" value="<?= $code ?>"<?= in_array($code, $amen, true) ? ' checked' : '' ?>><span><?= icon($ic) ?><?= e($label) ?></span></label>

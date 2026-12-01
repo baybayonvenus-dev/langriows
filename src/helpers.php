@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const ASSET_V = '11';  // bump after changing CSS, JS or photos (static files are cached for a year)
+const ASSET_V = '12';  // bump after changing CSS, JS or photos (static files are cached for a year)
 
 // SAMPLE contact details: replace with the operator's real ones.
 const CONTACT = [
@@ -46,6 +46,7 @@ function asset(string $path): string
 
 function img_url(string $file): string
 {
+    if (str_starts_with($file, 'https://')) return $file;  // uploaded photo in Supabase Storage
     return '/img/' . rawurlencode($file) . '?v=' . ASSET_V;
 }
 
@@ -177,7 +178,7 @@ function logo_svg(int $size = 40): string
 function photo(?string $file, string $alt, int $w, int $h, string $class = '', bool $eager = false): string
 {
     $img = $file
-        ? '<img src="' . img_url($file) . '" alt="' . e($alt) . '" width="' . $w . '" height="' . $h . '" '
+        ? '<img src="' . e(img_url($file)) . '" alt="' . e($alt) . '" width="' . $w . '" height="' . $h . '" '
           . ($eager ? 'fetchpriority="high"' : 'loading="lazy"') . ' decoding="async" data-fallback>'
         : '';
     return '<div class="photo ' . e($class) . '" style="aspect-ratio:' . $w . '/' . $h . '">'

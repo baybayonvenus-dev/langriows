@@ -226,6 +226,7 @@ function admin_trip(string $id, array $errors = [], array $old = []): void
     admin_view('trip', ph_time($trip['departure_at'], 'M j · g:i A') . ' trip', 'qr-code-scan', [
         'user' => $user, 'trip' => $trip, 'manifest' => $manifest, 'errors' => $errors, 'old' => $old,
         'scanTicket' => $scanTicket, 'scanReview' => $scanReview,
+        'collected' => (int) q("select coalesce(sum(app.booking_net_paid(id)), 0) from app.bookings where trip_id = ? and status = 'confirmed'", [(int) $id])->fetchColumn(),
         'boats' => q("select id, name, passenger_capacity from app.boats where status = 'active' order by name")->fetchAll(),
         'fares' => q('select code, label, discount_percent, requires_id, min_age, max_age from app.fare_types where is_active order by sort_order')->fetchAll(),
         'key' => $old['key'] ?? uuid4(),
@@ -292,6 +293,46 @@ function admin_trip_action(string $id): void
 
 // ---------------------------------------------------------------- boats, routes, schedules
 
+/**
+ * Saves an uploaded boat photo in Supabase Storage (public bucket "boat-photos") and returns its public URL.
+ * Vercel keeps no uploaded files, so photos live in Storage. The browser shrinks photos before sending them.
+ */
+function upload_boat_photo(array $file): string
+{
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) throw new UserError('The photo did not upload. Try a smaller picture.');
+    if ($file['size'] > 4 * 1024 * 1024) throw new UserError('Use a photo under 4 MB.');
+    $types = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+    $mime = (@getimagesize($file['tmp_name']) ?: [])['mime'] ?? '';  // reads the file itself, not the browser's claim
+    if (!isset($types[$mime])) throw new UserError('Use a JPG, PNG or WebP photo.');
+    $base = rtrim((string) env('SUPABASE_URL'), '/');
+    $key = env('SUPABASE_SERVICE_ROLE_KEY');
+    if ($base === '' || !$key) throw new UserError('Photo upload is not set up yet (SUPABASE_SERVICE_ROLE_KEY is missing).');
+
+    $send = function (string $path, string $body, string $type, array $extra = []) use ($base, $key): array {
+        $headers = ['apikey: ' . $key, 'Content-Type: ' . $type, ...$extra];
+        if (str_starts_with($key, 'eyJ')) $headers[] = 'Authorization: Bearer ' . $key;  // legacy JWT keys only
+        $ch = curl_init($base . $path);
+        curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20]);
+        $raw = (string) curl_exec($ch);
+        return [curl_getinfo($ch, CURLINFO_RESPONSE_CODE), $raw];
+    };
+    $name = 'boat-' . bin2hex(random_bytes(8)) . '.' . $types[$mime];
+    $upload = fn() => $send("/storage/v1/object/boat-photos/{$name}", (string) file_get_contents($file['tmp_name']), $mime,
+        ['Cache-Control: max-age=31536000']);  // random name, so it can be cached for a year
+    [$status, $raw] = $upload();
+    if ($status !== 200 && str_contains($raw, 'Bucket not found')) {
+        $send('/storage/v1/bucket', json_encode(['id' => 'boat-photos', 'name' => 'boat-photos', 'public' => true,
+            'file_size_limit' => 5 * 1024 * 1024, 'allowed_mime_types' => array_keys($types)]), 'application/json');
+        [$status, $raw] = $upload();
+    }
+    if ($status !== 200) {
+        error_log("Boat photo upload failed ({$status}): {$raw}");
+        throw new UserError('Could not save the photo. Try again.');
+    }
+    return "{$base}/storage/v1/object/public/boat-photos/{$name}";
+}
+
 function boat_photos(): array
 {
     return array_map('basename', glob(ROOT . '/public/img/boat-*.webp') ?: []);
@@ -321,7 +362,12 @@ function admin_boat_save(): void
         $amen = array_values(array_intersect(array_keys(AMENITIES), is_array($_POST['amenities'] ?? null) ? $_POST['amenities'] : []));
         if (mb_strlen($name) < 3 || !isset(BOAT_TYPES[$type]) || $reg === '' || $cap < 1 || $cap > 2000
             || !in_array($status, ['active', 'maintenance', 'retired'], true)) throw new UserError('Fill in name, type, MARINA number and a seat count.');
-        if ($photo !== '' && !in_array($photo, boat_photos(), true)) throw new UserError('Pick a photo from the list.');
+        $current = $id ? (string) q('select photo_path from app.boats where id = ?', [$id])->fetchColumn() : '';
+        if (($_FILES['photo_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            $photo = upload_boat_photo($_FILES['photo_file']);  // an uploaded photo wins over the list
+        } elseif ($photo !== '' && $photo !== $current && !in_array($photo, boat_photos(), true)) {
+            throw new UserError('Pick a photo from the list.');
+        }
         $params = [$name, $type, $reg, $cap, $status, $photo ?: null, pg_text_array($amen)];
         tx(fn() => $id
             ? q('update app.boats set name = ?, type = ?, marina_reg_no = ?, passenger_capacity = ?, status = ?::app.boat_status, photo_path = ?, amenities = ?::text[] where id = ?', [...$params, $id])
@@ -477,10 +523,10 @@ function report_data(string $a, string $b): array
                        coalesce(sum(bk.pax_count), 0) as passengers, coalesce(sum(app.booking_net_paid(bk.id)), 0) as revenue
                 from app.trips t join app.bookings bk on bk.trip_id = t.id and bk.status = 'confirmed'
                 where t.departure_at >= ?::timestamptz and t.departure_at < ?::timestamptz group by 1 order by 1", [$a, $b])->fetchAll();
-    $byFare = q("select ft.label, count(*) as passengers, coalesce(sum(t.fare_centavos - bp.fare_centavos), 0) as discount
+    $byFare = q("select ft.code, ft.label, count(*) as passengers, coalesce(sum(t.fare_centavos - bp.fare_centavos), 0) as discount
                  from app.booking_passengers bp join app.bookings bk on bk.id = bp.booking_id and bk.status = 'confirmed'
                  join app.trips t on t.id = bk.trip_id join app.fare_types ft on ft.code = bp.fare_type
-                 where t.departure_at >= ?::timestamptz and t.departure_at < ?::timestamptz group by ft.label, ft.sort_order order by ft.sort_order", [$a, $b])->fetchAll();
+                 where t.departure_at >= ?::timestamptz and t.departure_at < ?::timestamptz group by ft.code, ft.label, ft.sort_order order by ft.sort_order", [$a, $b])->fetchAll();
     $totals = q("select coalesce(sum(app.booking_net_paid(bk.id)) filter (where bk.status = 'confirmed'), 0) as revenue,
                         count(*) filter (where bk.status = 'confirmed') as bookings,
                         coalesce(sum(bk.pax_count) filter (where bk.status = 'confirmed'), 0) as passengers,

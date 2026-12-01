@@ -37,7 +37,9 @@ header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: strict-origin-when-cross-origin');
 // Assets are self-hosted; the contact map is the only embedded external page.
-header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+// Uploaded boat photos come from Supabase Storage, so its host may serve images too.
+$storageHost = parse_url((string) env('SUPABASE_URL'), PHP_URL_HOST);
+header("Content-Security-Policy: default-src 'self'; img-src 'self' data:" . ($storageHost ? " https://{$storageHost}" : '') . "; style-src 'self' 'unsafe-inline'; "
     . "script-src 'self'; font-src 'self'; connect-src 'self'; frame-src https://www.google.com https://maps.google.com; "
     . "form-action 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'");
 
