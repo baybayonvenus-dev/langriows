@@ -85,39 +85,49 @@ function register_submit(): void
         return;
     }
 
-    [$status, $res] = supabase_auth('signup', [
-        'email' => $in['email'],
-        'password' => $in['password'],
-        'data' => ['full_name' => $in['full_name'], 'mobile' => $mobile],
-    ]);
-    if ($status === 0 || $status >= 400) {
-        $code = $res['error_code'] ?? '';
-        $message = match (true) {
-            $status === 0 => AUTH_DOWN,
-            $code === 'weak_password' => 'That password is too easy to guess. Mix letters and numbers.',
-            in_array($code, ['user_already_exists', 'email_exists'], true) => 'This email is already registered. Log in instead.',
-            $status === 429 || $code === 'over_email_send_rate_limit' => 'Too many sign-ups right now. Try again in a few minutes.',
-            default => 'We could not create your account. Please try again.',
-        };
-        if ($status !== 0 && !in_array($code, ['weak_password', 'user_already_exists', 'email_exists'], true)) {
-            error_log("Signup failed ({$status}): " . json_encode($res));
-        }
-        register_form(['form' => $message], $old);
+    $error = send_signup_code($in['email'], $in['password'], ['full_name' => $in['full_name'], 'mobile' => $mobile]);
+    if ($error !== null && $error !== CODE_NOT_SENT) {
+        register_form(['form' => $error], $old);
         return;
     }
-
-    // A session comes back right away only when email confirmation is turned off in Supabase.
-    if (!empty($res['access_token']) && !empty($res['user']['id'])) {
-        log_in($res['user']['id']);
-        flash('success', 'Account created. Welcome aboard!');
-        redirect('/me');
-    }
     $_SESSION['verify_email'] = $in['email'];
+    if ($error) flash('error', $error);
     redirect('/verify');
 }
 
 // ---------------------------------------------------------------- 6-digit email code after sign-up
-// The code comes from Supabase's "Confirm signup" email template ({{ .Token }}); see docs/email-code.html.
+// Supabase makes the code (admin generate_link, which sends no email); our Gmail mailer sends it.
+
+const CODE_NOT_SENT = 'Your account is saved, but the code email did not go out. Tap "send a new one" in a minute.';
+
+/** Creates the account (when $password is given) or a fresh code, then emails the code. Returns an error message or null. */
+function send_signup_code(string $email, ?string $password = null, array $data = []): ?string
+{
+    if (mail_throttled($email)) return 'Please wait a minute before asking for another code.';
+    $body = ['type' => 'signup', 'email' => $email];
+    if ($password !== null) $body += ['password' => $password, 'data' => $data];
+    [$status, $res] = supabase_admin('admin/generate_link', $body);
+    if ($status === 0) return AUTH_DOWN;
+    $code = $res['error_code'] ?? '';
+    if ($status >= 400 || empty($res['email_otp'])) {
+        if (!in_array($code, ['weak_password', 'email_exists', 'user_already_exists'], true)) {
+            error_log("generate_link signup failed ({$status}): " . json_encode($res));
+        }
+        return match (true) {
+            $code === 'weak_password' => 'That password is too easy to guess. Mix letters and numbers.',
+            in_array($code, ['email_exists', 'user_already_exists'], true) => 'This email is already registered. Log in instead.',
+            default => 'We could not create your account. Please try again.',
+        };
+    }
+    record_mail_sent($email);
+    $sent = send_mail($email, "Your SakayCaluya code: {$res['email_otp']}", [
+        'heading' => 'Confirm your email',
+        'intro' => 'Enter this code on the SakayCaluya page to finish creating your account.',
+        'code' => $res['email_otp'],
+        'note' => 'The code expires soon. Never share it with anyone, including SakayCaluya staff. Did not sign up? Ignore this email.',
+    ]);
+    return $sent ? null : CODE_NOT_SENT;
+}
 
 function verify_form(string $error = ''): void
 {
@@ -154,13 +164,8 @@ function verify_resend(): void
 {
     $email = $_SESSION['verify_email'] ?? '';
     if ($email === '') redirect('/register');
-    [$status] = supabase_auth('resend', ['type' => 'signup', 'email' => $email]);
-    match (true) {
-        $status === 0 => flash('error', AUTH_DOWN),
-        $status === 429 => flash('error', 'Please wait a minute before asking for another code.'),
-        $status >= 400 => flash('error', 'We could not send a new code. Try again soon.'),
-        default => flash('success', 'New code sent. Check your inbox.'),
-    };
+    $error = send_signup_code($email);
+    flash($error ? 'error' : 'success', $error ?? 'New code sent. Check your inbox.');
     redirect('/verify');
 }
 
@@ -207,11 +212,22 @@ function forgot_form(): void
 function forgot_submit(): void
 {
     $email = mb_strtolower(input('email'));
-    if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        [$status] = supabase_auth('recover', ['email' => $email]);
+    if (filter_var($email, FILTER_VALIDATE_EMAIL) && !mail_throttled($email)) {
+        // Supabase makes the link (no email from Supabase); our mailer sends it. Unknown emails get a 404 and no email.
+        [$status, $res] = supabase_admin('admin/generate_link', ['type' => 'recovery', 'email' => $email]);
         if ($status === 0) {
             flash('error', AUTH_DOWN);
             redirect('/forgot');
+        }
+        if ($status === 200 && !empty($res['hashed_token'])) {
+            record_mail_sent($email);
+            $site = rtrim(env('APP_URL') ?? ('https://' . ($_SERVER['HTTP_HOST'] ?? 'localhost')), '/');
+            send_mail($email, 'Reset your SakayCaluya password', [
+                'heading' => 'Reset your password',
+                'intro' => 'Tap the button to choose a new password.',
+                'button' => ['Choose a new password', $site . '/auth/confirm?type=recovery&token_hash=' . rawurlencode($res['hashed_token'])],
+                'note' => 'The link works once and expires soon. Did not ask for this? Ignore this email; your password stays the same.',
+            ]);
         }
     }
     // Same answer either way, so nobody can test which emails have accounts.

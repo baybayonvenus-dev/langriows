@@ -13,6 +13,7 @@ src/                   bootstrap, database, sessions, auth, PayMongo, helpers, r
 src/handlers/          public site, accounts, passenger app, admin panel
 views/                 PHP templates: layouts/, pages/, auth/, me/ (passenger), admin/, partials/
 public/                CSS, JS, photos and self-hosted Bootstrap, icons and font
+vendor/                PHPMailer (Composer; committed, so Vercel needs no build step)
 db/migrations/         SQL to run in Supabase, in number order
 tests/db/              booking-rule tests that run the real migrations in memory
 docs/                  plan and photo list
@@ -39,13 +40,13 @@ Staff see Dashboard, Bookings and Trips & Check-in. Admins see everything.
    - If you ran an older copy of these files before, start with a fresh project: the boat list and schedules changed.
    - `003_cron.sql` needs the `pg_cron` extension (Database > Extensions).
 3. **Authentication > URL Configuration**: set **Site URL** to your Vercel URL (for local dev, `http://localhost:8000`).
-4. **Authentication > Emails > Templates**. PHP can't read Supabase's default `#access_token` links, so change two templates:
-   - **Confirm signup**: paste the body of [docs/email-code.html](docs/email-code.html) and set the subject to `Your SakayCaluya code: {{ .Token }}`. New users get a 6-digit code and type it on the `/verify` page. Keep **Email OTP Length** at 6 (Authentication > Providers > Email).
-   - **Reset password**: `<a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery">Reset my password</a>`
-5. **Authentication > Emails > SMTP Settings**: add a real email sender. The built-in sender is for testing only. To send from a Gmail or Google Workspace address:
-   - Host `smtp.gmail.com`, port `465`, username = the full email address, password = a Google **App password** (Google Account > Security > App passwords), sender email = the same address.
-   - The password goes only in Supabase. Never put it in this repo or in Vercel.
-6. Register on the site, then make yourself admin in the SQL Editor, and sign in at `/admin/login`:
+4. **Emails.** The site sends its own sign-up codes and password reset links with PHPMailer through Gmail, so Supabase's email templates and its hourly email limit are not used. Add three environment variables (in `.env` and in Vercel > Settings > Environment Variables):
+   - `SUPABASE_SERVICE_ROLE_KEY`: Supabase > Project Settings > API keys, the service_role / secret key. Server only.
+   - `SMTP_USER`: the Gmail or Google Workspace address that sends the emails.
+   - `SMTP_PASS`: a Google **app password** for that address (Google Account > Security > 2-Step Verification on, then App passwords).
+   - Never commit these values. After adding them in Vercel, redeploy.
+   - Keep **Email OTP Length** at 6 (Supabase > Authentication > Providers > Email).
+5. Register on the site, then make yourself admin in the SQL Editor, and sign in at `/admin/login`:
    ```sql
    update app.profiles set role = 'admin'
    where id = (select id from auth.users where email = 'you@example.com');

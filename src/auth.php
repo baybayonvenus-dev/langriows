@@ -2,10 +2,10 @@
 declare(strict_types=1);
 
 /** Calls the Supabase Auth REST API. Returns [httpStatus, decodedJson]; status 0 = could not reach it. */
-function supabase_auth(string $path, array $body, string $method = 'POST', ?string $accessToken = null): array
+function supabase_auth(string $path, array $body, string $method = 'POST', ?string $accessToken = null, ?string $apiKey = null): array
 {
     $base = env('SUPABASE_URL') ?? throw new RuntimeException('SUPABASE_URL is not set');
-    $key = env('SUPABASE_ANON_KEY') ?? throw new RuntimeException('SUPABASE_ANON_KEY is not set');
+    $key = $apiKey ?? env('SUPABASE_ANON_KEY') ?? throw new RuntimeException('SUPABASE_ANON_KEY is not set');
 
     $headers = ['apikey: ' . $key, 'Content-Type: application/json'];
     if ($accessToken) $headers[] = 'Authorization: Bearer ' . $accessToken;
@@ -23,6 +23,21 @@ function supabase_auth(string $path, array $body, string $method = 'POST', ?stri
         return [0, []];
     }
     return [curl_getinfo($ch, CURLINFO_RESPONSE_CODE), json_decode((string) $raw, true) ?: []];
+}
+
+/**
+ * Admin Auth API call with the server-only service role (secret) key. Used to make sign-up codes and
+ * reset links without Supabase emailing them, so our own mailer sends them and Supabase's email limit never applies.
+ */
+function supabase_admin(string $path, array $body): array
+{
+    $key = env('SUPABASE_SERVICE_ROLE_KEY');
+    if (!$key) {
+        error_log('SUPABASE_SERVICE_ROLE_KEY is not set');
+        return [0, []];
+    }
+    // Legacy keys are JWTs and go in Authorization too; new sb_secret_ keys go only in apikey.
+    return supabase_auth($path, $body, 'POST', str_starts_with($key, 'eyJ') ? $key : null, $key);
 }
 
 const AUTH_DOWN = 'We cannot reach the login service right now. Please try again in a minute.';
@@ -122,4 +137,26 @@ function login_throttled(string $email): bool
 function record_login_attempt(string $email, bool $succeeded): void
 {
     q('insert into app.auth_attempts (ip, email, succeeded) values (?, ?, ?)', [client_ip(), $email, $succeeded ? 't' : 'f']);
+}
+
+// ---------------------------------------------------------------- email send throttle
+// shortcut: sent emails are logged in auth_attempts as succeeded rows with a "mail:" prefix, so no migration is needed
+// and the login throttle (failed rows only) ignores them; give them their own table if they ever need more columns.
+
+/** One email per address per minute, 5 per address and 20 per IP per hour. Stops anyone using the form to spam. */
+function mail_throttled(string $email): bool
+{
+    $key = 'mail:' . $email;
+    $row = q("select count(*) filter (where email = ?) as by_email,
+                     count(*) filter (where email = ? and created_at > now() - interval '1 minute') as last_minute,
+                     count(*) filter (where ip = ?) as by_ip
+              from app.auth_attempts
+              where succeeded and email like 'mail:%' and created_at > now() - interval '1 hour' and (email = ? or ip = ?)",
+        [$key, $key, client_ip(), $key, client_ip()])->fetch();
+    return $row['last_minute'] > 0 || $row['by_email'] >= 5 || $row['by_ip'] >= 20;
+}
+
+function record_mail_sent(string $email): void
+{
+    q('insert into app.auth_attempts (ip, email, succeeded) values (?, ?, ?)', [client_ip(), 'mail:' . $email, 't']);
 }

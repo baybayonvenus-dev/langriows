@@ -30,8 +30,10 @@
     </div>
   </aside>
   <main class="auth-card">
-    <a class="auth-back" href="/"><?= icon('arrow-left') ?>Home</a>
-    <a class="brand mb-4" href="/" aria-label="SakayCaluya home"><?= logo_svg(40) ?><span class="brand-word">Sakay<span>Caluya</span></span></a>
+    <div class="auth-top">
+      <a class="brand" href="/" aria-label="SakayCaluya home"><?= logo_svg(36) ?><span class="brand-word">Sakay<span>Caluya</span></span></a>
+      <a class="auth-back" href="/"><?= icon('arrow-left') ?>Home</a>
+    </div>
     <?= $content ?>
   </main>
 </div>

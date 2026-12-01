@@ -55,7 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Forms with data-check: catch empty or wrong fields in the browser, so a mistake does not reload the page and clear the passwords
   function setFieldError(el, msg) {
     el.classList.toggle('is-invalid', Boolean(msg));
-    const box = el.closest('.mb-2, .mb-3, .mb-4') || el.parentElement;
+    const box = el.closest('.field, .mb-2, .mb-3, .mb-4') || el.parentElement;
     box.querySelector('.invalid-feedback')?.remove();
     if (!msg) return;
     const div = document.createElement('div');
