@@ -266,17 +266,28 @@ function render_error(int $status, string $title, string $text): void
 
 // ---------------------------------------------------------------- session, CSRF, flash
 
-/** Starts the session. With $create = false, only resumes an existing one (guests stay session-free). */
+/** True on /admin pages, which keep their own session (see session_ok). */
+function in_admin_area(): bool
+{
+    return str_starts_with(path() . '/', '/admin/');
+}
+
+/**
+ * Starts the session. With $create = false, only resumes an existing one (guests stay session-free).
+ * Passenger pages and the /admin panel use separate cookies, so one browser can be signed in
+ * as a passenger and as staff or admin at the same time.
+ */
 function session_ok(bool $create = true): bool
 {
     static $ok = null;
     if ($ok === true) return true;
-    if (!$create && empty($_COOKIE['sc_session'])) return false;
+    [$name, $cookiePath] = in_admin_area() ? ['sc_ops', '/admin'] : ['sc_session', '/'];
+    if (!$create && empty($_COOKIE[$name])) return false;
     if ($ok === false) return false;
     try {
         session_set_save_handler(new PgSessionHandler(), true);
-        session_name('sc_session');
-        session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => !IS_LOCAL, 'httponly' => true, 'samesite' => 'Lax']);
+        session_name($name);
+        session_set_cookie_params(['lifetime' => 0, 'path' => $cookiePath, 'secure' => !IS_LOCAL, 'httponly' => true, 'samesite' => 'Lax']);
         ini_set('session.use_strict_mode', '1');
         ini_set('session.gc_probability', '0');  // pg_cron cleans old rows
         return $ok = session_start();

@@ -30,6 +30,7 @@ $routes = [
     'GET /reset-password'            => 'reset_form',
     'POST /reset-password'           => 'reset_submit',
     'POST /logout'                   => 'logout',
+    'POST /admin/logout'             => 'logout',
 
     // passenger app
     'GET /me'                        => 'me_dashboard',

@@ -2,7 +2,7 @@
 $user = current_user();
 $newMessages = is_admin($user) ? (int) try_db(fn() => q("select count(*) from app.contact_messages where status = 'new'")->fetchColumn(), 0) : 0;
 $badgeFor = ['/admin/messages' => $newMessages];
-$logoutForm = '<form method="post" action="/logout" data-confirm="You will be signed out of the admin panel." data-confirm-title="Sign out?" data-confirm-ok="Sign out">'
+$logoutForm = '<form method="post" action="/admin/logout" data-confirm="You will be signed out of the admin panel." data-confirm-title="Sign out?" data-confirm-ok="Sign out">'
     . csrf_field() . '<button class="dropdown-item text-danger" type="submit">' . icon('box-arrow-right') . ' Sign out</button></form>';
 ?>
 <!doctype html>

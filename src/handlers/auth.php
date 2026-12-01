@@ -38,11 +38,12 @@ function login_submit(): void
         login_form(['form' => $profile ? 'This account is disabled. Please contact us.' : 'Your account is not set up yet. Please contact us.'], $old);
         return;
     }
-    log_in($userId);
     if ($profile['role'] !== 'passenger') {
-        flash('info', 'Staff account: opening the admin panel.');
-        redirect('/admin');
+        // The admin panel has its own session, so staff sign in there (and can stay signed in here as a passenger).
+        login_form(['form' => 'This is a staff account. Sign in on the Port staff sign-in page below.'], $old);
+        return;
     }
+    log_in($userId);
     flash('success', 'Welcome back!');
     redirect($old['next']);
 }
@@ -270,7 +271,7 @@ function logout(): void
         $_SESSION = [];
     }
     flash('success', 'You are logged out.');
-    redirect('/');
+    redirect(in_admin_area() ? '/admin/login' : '/');
 }
 
 // ---------------------------------------------------------------- staff and admin sign-in
