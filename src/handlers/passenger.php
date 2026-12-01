@@ -45,12 +45,16 @@ function load_user_bookings(string $userId, ?string $ref = null): array
     return $bookings;
 }
 
-/** Display status, tab, and cancel rules for one booking. Mirrors app.cancel_booking. */
+/** Passengers may cancel a booking only this long after making it. Staff can still cancel later in the admin panel. */
+const CANCEL_WINDOW_MINUTES = 15;
+
+/** Display status, tab, and cancel rules for one booking. Mirrors app.cancel_booking, plus the cancel window. */
 function booking_view(array $b, array $policy): array
 {
     $now = time();
     $departs = strtotime($b['departure_at']);
     $holdLive = $b['status'] === 'held' && strtotime((string) $b['hold_expires_at']) > $now;
+    $cancelUntil = strtotime((string) $b['created_at']) + CANCEL_WINDOW_MINUTES * 60;
     $tripOpen = in_array($b['trip_status'], ['scheduled', 'boarding'], true) && $departs > $now;
     $boarded = isset($b['any_boarded']) ? (bool) $b['any_boarded'] : in_array('boarded', array_column($b['passengers'] ?? [], 'boarding_status'), true);
 
@@ -78,7 +82,8 @@ function booking_view(array $b, array $policy): array
     return [
         'tab' => $tab, 'label' => $label, 'tone' => $tone, 'icon' => $icon,
         'hold_live' => $holdLive,
-        'cancellable' => $holdLive || ($b['status'] === 'confirmed' && $tripOpen && !$boarded),
+        'cancellable' => ($holdLive || ($b['status'] === 'confirmed' && $tripOpen && !$boarded)) && $now < $cancelUntil,
+        'cancel_until' => $cancelUntil,
         'movable' => $b['status'] === 'confirmed' && $tripOpen && !$boarded && (int) $b['reschedule_count'] < 1
             && $departs - $now >= $cutoffHours * 3600,
         'refund_text' => $refundText,
@@ -159,6 +164,24 @@ function me_book_form(string $tripId, array $errors = [], array $old = []): void
     ], 'app', $errors ? 422 : 200);
 }
 
+/** Emails the booker their reservation. A failed email is logged and never blocks the booking. */
+function send_booking_email(array $user, string $ref): void
+{
+    $b = load_user_bookings($user['id'], $ref)[0] ?? null;
+    if (!$b || empty($user['email'])) return;
+    $site = rtrim(env('APP_URL') ?? ('https://' . ($_SERVER['HTTP_HOST'] ?? 'localhost')), '/');
+    $when = ph_time($b['departure_at'], 'D, M j, Y · g:i A');
+    send_mail($user['email'], "Reserved: {$b['origin']} → {$b['destination']}, " . ph_time($b['departure_at'], 'M j') . " · {$ref}", [
+        'heading' => 'Your seats are reserved',
+        'intro' => "{$b['origin']} → {$b['destination']} · {$when} · {$b['boat_name']} · {$b['pax_count']} passenger"
+            . ((int) $b['pax_count'] === 1 ? '' : 's') . '. Your booking reference:',
+        'code' => $ref,
+        'button' => ['Open my QR ticket', "{$site}/me/reservations/{$ref}"],
+        'note' => 'Show the QR to the collector at the port, then pay ' . money($b['total_centavos'])
+            . ' in cash. You can cancel within ' . CANCEL_WINDOW_MINUTES . ' minutes after booking, in My Bookings.',
+    ]);
+}
+
 function me_book_submit(string $tripId): void
 {
     $user = require_login();
@@ -176,7 +199,12 @@ function me_book_submit(string $tripId): void
             $id = (int) q("select app.book_seats(?, ?, ?, ?::jsonb, 'online', ?)",
                 [$user['id'], $user['id'], (int) $tripId, json_encode($list), $key])->fetchColumn();
             $ref = q('select reference from app.bookings where id = ?', [$id])->fetchColumn();
-            flash('success', 'Seats reserved. Show your QR to the collector, then pay cash before check-in.');
+            // book_seats returns the same booking when a form is sent twice; email only the first time.
+            if (empty($_SESSION['booking_mailed'][$key])) {
+                $_SESSION['booking_mailed'][$key] = true;
+                send_booking_email($user, $ref);
+            }
+            flash('success', 'Seats reserved. We emailed your booking to ' . $user['email'] . '. Show your QR to the collector, then pay cash.');
             redirect('/me/reservations/' . $ref);
         } catch (PDOException $e) {
             $errors['form'] = db_fail_message($e);
@@ -270,13 +298,19 @@ function my_reservation_cancel(): void
     $ref = strtoupper(input('reference'));
     $back = safe_next(input('back'), '/me/reservations');
 
-    $id = q('select id from app.bookings where reference = ? and user_id = ?', [$ref, $user['id']])->fetchColumn();
-    if (!$id) {
+    $b = preg_match('/^SC-[A-Z0-9]{6}$/', $ref) ? (load_user_bookings($user['id'], $ref)[0] ?? null) : null;
+    if (!$b) {
         flash('error', 'Booking not found.');
         redirect($back);
     }
+    if (!$b['view']['cancellable']) {
+        flash('error', time() >= $b['view']['cancel_until']
+            ? 'Bookings can only be cancelled within ' . CANCEL_WINDOW_MINUTES . ' minutes of booking.'
+            : 'This booking can no longer be cancelled.');
+        redirect($back);
+    }
     try {
-        $refund = (int) q('select app.cancel_booking(?, ?, ?)', [$id, $user['id'], 'Cancelled by passenger'])->fetchColumn();
+        $refund = (int) q('select app.cancel_booking(?, ?, ?)', [$b['id'], $user['id'], 'Cancelled by passenger'])->fetchColumn();
         flash('success', $refund > 0
             ? "Booking {$ref} cancelled. Your refund of " . money($refund) . ' is being processed.'
             : "Booking {$ref} cancelled.");

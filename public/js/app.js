@@ -136,6 +136,23 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!ev.target.closest('a, button, form, input, select')) location.href = tr.dataset.href;
   }));
 
+  // Countdowns (cancel window): show m:ss, then mark the box expired so its Cancel button hides
+  $$('[data-countdown]').forEach((el) => {
+    const end = Date.parse(el.dataset.countdown);
+    const box = el.closest('[data-hold]');
+    let timer;
+    const tick = () => {
+      const left = Math.max(0, Math.round((end - Date.now()) / 1000));
+      el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      if (left === 0) {
+        box?.classList.add('is-expired');
+        clearInterval(timer);
+      }
+    };
+    tick();
+    timer = setInterval(tick, 1000);
+  });
+
   // QR tickets
   if (window.qrcode) {
     $$('[data-qr]').forEach((el) => {
@@ -145,6 +162,141 @@ document.addEventListener('DOMContentLoaded', () => {
       el.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
     });
   }
+
+  // Save QR ticket as a picture: a boarding-pass style PNG drawn on a canvas
+  async function ticketImage(t) {
+    await document.fonts?.ready;
+    const W = 1080, H = 1620;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const g = c.getContext('2d');
+    const font = (weight, px) => `${weight} ${px}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    const box = (x, y, w, h, r) => {
+      g.beginPath();
+      g.moveTo(x + r, y);
+      g.arcTo(x + w, y, x + w, y + h, r);
+      g.arcTo(x + w, y + h, x, y + h, r);
+      g.arcTo(x, y + h, x, y, r);
+      g.arcTo(x, y, x + w, y, r);
+      g.closePath();
+    };
+    const text = (s, x, y, f, color, align = 'left', max = 0) => {
+      g.font = f;
+      g.fillStyle = color;
+      g.textAlign = align;
+      let out = String(s);
+      if (max && g.measureText(out).width > max) {
+        while (out.length > 1 && g.measureText(out + '…').width > max) out = out.slice(0, -1);
+        out += '…';
+      }
+      g.fillText(out, x, y);
+    };
+
+    g.fillStyle = '#eef5fd';
+    g.fillRect(0, 0, W, H);
+    g.save();
+    g.shadowColor = 'rgba(15, 40, 110, .18)';
+    g.shadowBlur = 40;
+    g.shadowOffsetY = 12;
+    box(60, 60, 960, 1500, 48);
+    g.fillStyle = '#fff';
+    g.fill();
+    g.restore();
+
+    // Blue header with the wordmark
+    g.save();
+    box(60, 60, 960, 1500, 48);
+    g.clip();
+    g.fillStyle = '#1459d9';
+    g.fillRect(60, 60, 960, 190);
+    g.restore();
+    text('Sakay', 110, 172, font(800, 58), '#bcd4ff');
+    g.font = font(800, 58);
+    text('Caluya', 110 + g.measureText('Sakay').width, 172, font(800, 58), '#fff');
+    text('QR TICKET', 970, 168, font(700, 26), 'rgba(255, 255, 255, .85)', 'right');
+
+    // Trip
+    text(t.depart, 110, 360, font(800, 84), '#0b2554');
+    text(t.arrive, 970, 360, font(800, 84), '#0b2554', 'right');
+    text(t.origin, 110, 414, font(600, 34), '#64748b', 'left', 400);
+    text(t.destination, 970, 414, font(600, 34), '#64748b', 'right', 400);
+    text(t.date, 110, 490, font(700, 36), '#1459d9');
+    [['PASSENGERS', t.pax, 110, 200], ['TOTAL', t.total, 326, 240], ['BOAT', t.boat, 582, 388]].forEach(([label, value, x, w]) => {
+      box(x, 540, w, 130, 24);
+      g.fillStyle = '#f1f6fe';
+      g.fill();
+      text(label, x + 24, 588, font(700, 22), '#64748b');
+      text(value, x + 24, 642, font(800, 34), '#0f172a', 'left', w - 48);
+    });
+
+    // Tear line
+    g.fillStyle = '#eef5fd';
+    [60, 1020].forEach((x) => {
+      g.beginPath();
+      g.arc(x, 740, 30, 0, Math.PI * 2);
+      g.fill();
+    });
+    g.setLineDash([16, 14]);
+    g.strokeStyle = '#cbd5e1';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(110, 740);
+    g.lineTo(970, 740);
+    g.stroke();
+    g.setLineDash([]);
+
+    // QR, drawn module by module so it stays sharp
+    const qr = window.qrcode(0, 'M');
+    qr.addData(t.ref);
+    qr.make();
+    const n = qr.getModuleCount();
+    const cell = Math.floor(540 / (n + 4));
+    const qs = cell * (n + 4);
+    const qx = (W - qs) / 2;
+    const qy = 790;
+    box(qx - 16, qy - 16, qs + 32, qs + 32, 28);
+    g.fillStyle = '#fff';
+    g.fill();
+    g.strokeStyle = '#e2e8f0';
+    g.lineWidth = 3;
+    g.stroke();
+    g.fillStyle = '#0b2554';
+    for (let r = 0; r < n; r++) {
+      for (let col = 0; col < n; col++) {
+        if (qr.isDark(r, col)) g.fillRect(qx + (col + 2) * cell, qy + (r + 2) * cell, cell, cell);
+      }
+    }
+
+    text(t.ref, W / 2, qy + qs + 110, font(800, 68), '#0f172a', 'center');
+    text('Show this QR to the collector, then pay cash at the port.', W / 2, qy + qs + 170, font(600, 26), '#64748b', 'center', 860);
+    return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('No image'))), 'image/png'));
+  }
+
+  $$('[data-save-ticket]').forEach((btn) => btn.addEventListener('click', async () => {
+    if (!window.qrcode) return;
+    const t = JSON.parse(btn.dataset.saveTicket);
+    btn.disabled = true;
+    try {
+      const blob = await ticketImage(t);
+      const file = new File([blob], `SakayCaluya-${t.ref}.png`, { type: 'image/png' });
+      const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (iOS && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: `Ticket ${t.ref}` });  // the share sheet's "Save Image" puts it in Photos
+      } else {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = file.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        showToast('QR ticket saved as a picture.');
+      }
+    } catch (err) {
+      if (err.name !== 'AbortError') showToast('Could not save the picture. Take a screenshot instead.', 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }));
 
   // Schedules: picking a trip fills the reservation summary
   const summary = $('[data-summary]');

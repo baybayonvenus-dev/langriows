@@ -23,7 +23,7 @@ $hideIdentity = true; ?>
         <?php foreach ([
             ['qr-code', 'When do I pay?', 'Reserve online and get your QR immediately. The collector scans it, confirms cash received, then checks you in. There is no payment timer.'],
             ['door-closed', 'When does online booking close?', "{$settings['online_cutoff_minutes']} minutes before departure."],
-            ['x-circle', 'Can I cancel my reservation?', 'Yes, before departure in My Bookings. If no fare was collected, there is nothing to refund.'],
+            ['x-circle', 'Can I cancel my reservation?', 'Yes, in My Bookings, but only within 15 minutes after you book. After that the Cancel button is gone. If no fare was collected, there is nothing to refund.'],
             ['arrow-left-right', 'Change my trip?', 'Open the booking, then Move to another trip (once).'],
             ['qr-code', 'No signal at the port?', 'Screenshot your QR ticket, or tell staff your reference.'],
             ['cloud-lightning-rain', 'Trip cancelled for weather?', 'Your reservation is cancelled and you get a notification. Any collected fare is refunded.'],

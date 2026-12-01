@@ -78,7 +78,8 @@ $empty = [
       <a class="btn btn-sm btn-soft" href="/me/reservations/<?= e($ref) ?>"><?= icon($v['show_ticket'] ? 'qr-code' : 'eye') ?><?= $v['show_ticket'] ? 'Ticket' : 'Details' ?></a>
       <button class="btn btn-sm btn-light" type="button" data-copy="<?= e($ref) ?>" aria-label="Copy reference <?= e($ref) ?>"><?= icon('copy') ?></button>
       <?php if ($v['cancellable']): ?>
-        <form class="ms-auto" method="post" action="/me/reservations/cancel"
+        <span class="ms-auto cancel-chip" data-hold><span class="hold-live"><?= icon('hourglass-split') ?> <span class="timer" data-countdown="<?= e(date(DATE_ATOM, $v['cancel_until'])) ?>">--:--</span></span></span>
+        <form method="post" action="/me/reservations/cancel"
               data-confirm="<?= e($v['refund_text']) ?>" data-confirm-title="Cancel <?= e($ref) ?>?" data-confirm-ok="Cancel booking">
           <?= csrf_field() ?>
           <input type="hidden" name="reference" value="<?= e($ref) ?>">

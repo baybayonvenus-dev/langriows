@@ -50,8 +50,15 @@ $steps = [
           <div class="ticket-qr" data-qr="<?= e($ref) ?>" role="img" aria-label="QR code for booking <?= e($ref) ?>"></div>
           <div>
             <div class="ref ref-lg"><?= e($ref) ?></div>
-            <p class="small text-muted mt-2 mb-3"><?= icon('phone') ?> Show this QR to the collector before paying cash. <?= icon('camera') ?> Screenshot for weak signal.</p>
+            <p class="small text-muted mt-2 mb-3"><?= icon('phone') ?> Show this QR to the collector before paying cash. <?= icon('download') ?> Save it as a picture for weak signal.</p>
+            <?php $ticketImg = [
+                'ref' => $ref, 'origin' => $b['origin'], 'destination' => $b['destination'],
+                'depart' => ph_time($b['departure_at'], 'g:i A'), 'arrive' => ph_time($b['arrival_at'], 'g:i A'),
+                'date' => ph_time($b['departure_at'], 'D, M j, Y'), 'pax' => (int) $b['pax_count'],
+                'total' => money($b['total_centavos']), 'boat' => $b['boat_name'],
+            ]; ?>
             <div class="d-flex gap-2 flex-wrap">
+              <button class="btn btn-primary btn-sm" type="button" data-save-ticket="<?= e(json_encode($ticketImg)) ?>"><?= icon('download') ?>Save QR</button>
               <button class="btn btn-soft btn-sm" type="button" data-print><?= icon('printer') ?>Print</button>
               <button class="btn btn-light btn-sm" type="button" data-copy="<?= e($ref) ?>"><?= icon('copy') ?>Copy ref</button>
             </div>
@@ -92,7 +99,7 @@ $steps = [
       <?php if ((int) $b['net_paid'] > 0): ?><div class="summary-row border-0 pt-0 text-muted"><span><?= icon('check-circle') ?> Paid</span><span><?= money($b['net_paid']) ?></span></div><?php endif ?>
     </section>
 
-    <?php if ($v['movable'] || $v['cancellable']): ?>
+    <?php if ($v['movable'] || $v['cancellable'] || $v['show_ticket']): ?>
       <section class="card-sc card-pad mt-4">
         <h2 class="panel-title"><?= icon('gear') ?>Manage</h2>
         <div class="d-grid gap-2">
@@ -100,10 +107,16 @@ $steps = [
             <a class="btn btn-soft" href="/me/reservations/<?= e($ref) ?>/move"><?= icon('arrow-left-right') ?>Move to another trip</a>
           <?php endif ?>
           <?php if ($v['cancellable']): ?>
-            <form method="post" action="/me/reservations/cancel" data-confirm="<?= e($v['refund_text']) ?>" data-confirm-title="Cancel <?= e($ref) ?>?" data-confirm-ok="Cancel booking">
-              <?= csrf_field() ?><input type="hidden" name="reference" value="<?= e($ref) ?>"><input type="hidden" name="back" value="/me/reservations/<?= e($ref) ?>">
-              <button class="btn btn-outline-danger w-100" type="submit"><?= icon('x-circle') ?>Cancel booking</button>
-            </form>
+            <div class="cancel-window" data-hold>
+              <form method="post" action="/me/reservations/cancel" data-confirm="<?= e($v['refund_text']) ?>" data-confirm-title="Cancel <?= e($ref) ?>?" data-confirm-ok="Cancel booking">
+                <?= csrf_field() ?><input type="hidden" name="reference" value="<?= e($ref) ?>"><input type="hidden" name="back" value="/me/reservations/<?= e($ref) ?>">
+                <button class="btn btn-outline-danger w-100" type="submit"><?= icon('x-circle') ?>Cancel booking</button>
+              </form>
+              <p class="cancel-note hold-live"><?= icon('hourglass-split') ?> You can cancel for <strong class="timer" data-countdown="<?= e(date(DATE_ATOM, $v['cancel_until'])) ?>">--:--</strong> more</p>
+              <p class="cancel-note hold-done"><?= icon('lock') ?> Cancel time is over. Bookings can only be cancelled within <?= CANCEL_WINDOW_MINUTES ?> minutes.</p>
+            </div>
+          <?php elseif ($v['show_ticket']): ?>
+            <p class="cancel-note"><?= icon('lock') ?> Bookings can only be cancelled within <?= CANCEL_WINDOW_MINUTES ?> minutes of booking.</p>
           <?php endif ?>
         </div>
       </section>

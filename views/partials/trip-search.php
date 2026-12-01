@@ -111,6 +111,7 @@ $bookBase = '/me/book/';
         <div><?= icon('qr-code') ?><span>Reserve now · pay the collector</span></div>
         <div><?= icon('door-closed') ?><span>Closes <?= $cutoff ?> min before</span></div>
         <div><?= icon('qr-code') ?><span>QR e-ticket</span></div>
+        <div><?= icon('x-circle') ?><span>Cancel within <?= CANCEL_WINDOW_MINUTES ?> min of booking</span></div>
       </div>
     </aside>
   </div>

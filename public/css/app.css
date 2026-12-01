@@ -529,6 +529,11 @@ a.stat:hover { color: var(--text); transform: translateY(-2px); box-shadow: var(
 .hold-done { display: none !important; }
 .is-expired .hold-live, .is-expired .btn, .is-expired .pill { display: none !important; }
 .is-expired .hold-done { display: inline !important; }
+.cancel-note { margin: 8px 0 0; font-size: .8rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.cancel-note .timer { color: var(--red); font-variant-numeric: tabular-nums; }
+.cancel-window.is-expired .hold-done { display: flex !important; }
+.cancel-chip { font-size: .76rem; font-weight: 700; color: var(--red); font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; }
+.cancel-chip.is-expired ~ form { display: none; }
 .timer { font-variant-numeric: tabular-nums; font-weight: 800; }
 
 .next-card { display: grid; grid-template-columns: 300px 1fr; overflow: hidden; border-radius: var(--radius-lg); background: var(--primary); color: #fff; box-shadow: var(--shadow); }
@@ -902,6 +907,7 @@ a.a-metric:hover { transform: translateY(-2px); box-shadow: 0 8px 26px rgba(15, 
 }
 
 @media (max-width: 575.98px) {
+  .ticket-route strong { font-size: 1.05rem; white-space: nowrap; }
   .trip-card { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .trip-card .trip-photo { width: 100%; aspect-ratio: 16 / 7 !important; }
   .trip-side { grid-column: 1; }
