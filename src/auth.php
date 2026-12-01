@@ -41,7 +41,7 @@ function supabase_admin(string $path, array $body): array
 }
 
 const AUTH_DOWN = 'We cannot reach the login service right now. Please try again in a minute.';
-const EMAIL_UNCONFIRMED = 'Please confirm your email first. Enter the 6-digit code we sent you.';
+const EMAIL_UNCONFIRMED = 'Please confirm your email first. Enter the full code we sent you.';
 
 function current_user(): ?array
 {

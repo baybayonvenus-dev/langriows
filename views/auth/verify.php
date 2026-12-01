@@ -2,7 +2,7 @@
 <div class="text-center">
   <span class="icon-tile icon-tile-lg mb-3"><?= icon('shield-check') ?></span>
   <h1 class="h4 fw-bold mb-1">Enter your code</h1>
-  <p class="text-muted mb-4">We sent a 6-digit code to<br><strong class="text-body text-break"><?= e($email) ?></strong></p>
+  <p class="text-muted mb-4">We sent a verification code to<br><strong class="text-body text-break"><?= e($email) ?></strong></p>
 </div>
 
 <?php if ($error): ?>
@@ -12,9 +12,9 @@
 <form method="post" action="/verify" novalidate data-check>
   <?= csrf_field() ?>
   <div class="mb-3">
-    <label class="visually-hidden" for="code">6-digit code</label>
+    <label class="visually-hidden" for="code">Verification code</label>
     <input class="form-control otp-input<?= $error ? ' is-invalid' : '' ?>" id="code" name="code" type="text" inputmode="numeric"
-           autocomplete="one-time-code" pattern="[0-9]{6}" placeholder="000000" required autofocus data-msg="Enter the 6-digit code from your email.">
+           autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" placeholder="Code" required autofocus data-msg="Enter the full code from your email.">
   </div>
   <button class="btn btn-primary btn-lg w-100" type="submit"><?= icon('check2-circle') ?>Verify and continue</button>
 </form>

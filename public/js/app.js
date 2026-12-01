@@ -83,10 +83,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (el.classList?.contains('is-invalid') && el.form?.matches('form[data-check]')) setFieldError(el, '');
   });
 
-  // 6-digit code box: digits only, and send the form when all 6 are in (typed or pasted)
+  // Keep the full Supabase code (6-10 digits); verify only after the passenger submits.
   $$('.otp-input').forEach((el) => el.addEventListener('input', () => {
-    el.value = el.value.replace(/\D/g, '').slice(0, 6);
-    if (el.value.length === 6) el.form.requestSubmit();
+    const limit = el.maxLength > 0 ? el.maxLength : 10;
+    el.value = el.value.replace(/\D/g, '').slice(0, limit);
   }));
 
   // No double submits: disable the button after the first click

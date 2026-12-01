@@ -45,7 +45,7 @@ Staff see Dashboard, Bookings and Trips & Check-in. Admins see everything.
    - `SMTP_USER`: the Gmail or Google Workspace address that sends the emails.
    - `SMTP_PASS`: a Google **app password** for that address (Google Account > Security > 2-Step Verification on, then App passwords).
    - Never commit these values. After adding them in Vercel, redeploy.
-   - Keep **Email OTP Length** at 6 (Supabase > Authentication > Providers > Email).
+   - The verification page accepts Supabase's 6-10 digit codes. Enter the complete code from the email; the page does not submit early or cut off longer codes.
 5. Register on the site, then make yourself admin in the SQL Editor, and sign in at `/admin/login`:
    ```sql
    update app.profiles set role = 'admin'

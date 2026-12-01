@@ -95,7 +95,7 @@ function register_submit(): void
     redirect('/verify');
 }
 
-// ---------------------------------------------------------------- 6-digit email code after sign-up
+// ---------------------------------------------------------------- email verification code after sign-up
 // Supabase makes the code (admin generate_link, which sends no email); our Gmail mailer sends it.
 
 const CODE_NOT_SENT = 'Your account is saved, but the code email did not go out. Tap "send a new one" in a minute.';
@@ -141,8 +141,8 @@ function verify_submit(): void
     $email = $_SESSION['verify_email'] ?? '';
     $code = preg_replace('/\D/', '', input('code'));
     if ($email === '') redirect('/register');
-    if (strlen($code) !== 6) {
-        verify_form('Enter the 6-digit code from your email.');
+    if (strlen($code) < 6 || strlen($code) > 10) {
+        verify_form('Enter the full code from your email (6 to 10 digits).');
         return;
     }
     [$status, $res] = supabase_auth('verify', ['type' => 'email', 'email' => $email, 'token' => $code]);
