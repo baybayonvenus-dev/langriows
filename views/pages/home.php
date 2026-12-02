@@ -25,14 +25,16 @@
       </div>
       <div class="col-lg-5 offset-lg-1">
         <?php if ($ports): ?>
-          <form class="search-card" action="/schedules" method="get">
+          <?php $origins = array_flip(array_column($pairs, 0)); $dests = array_flip(array_column($pairs, 1));
+                $firstDay = $pairs ? min(array_column($pairs, 2)) : date('Y-m-d'); // only ports and days with trips: every search has results ?>
+          <form class="search-card" action="/schedules" method="get" data-routes="<?= e(json_encode($pairs)) ?>">
             <h2 class="h5 fw-bold mb-3"><?= icon('search', 'text-primary me-2') ?>Find a trip</h2>
             <div class="row g-3">
               <div class="col-6">
                 <label class="form-label" for="from"><?= icon('geo-alt') ?> From</label>
                 <select class="form-select" id="from" name="from">
                   <option value="">Any port</option>
-                  <?php foreach ($ports as $p): ?>
+                  <?php foreach ($ports as $p): if (!isset($origins[$p['id']])) continue; ?>
                     <option value="<?= (int) $p['id'] ?>"<?= $p['name'] === 'Caluya' ? ' selected' : '' ?>><?= e($p['name']) ?></option>
                   <?php endforeach ?>
                 </select>
@@ -41,12 +43,12 @@
                 <label class="form-label" for="to"><?= icon('pin-map') ?> To</label>
                 <select class="form-select" id="to" name="to">
                   <option value="">Any port</option>
-                  <?php foreach ($ports as $p): ?><option value="<?= (int) $p['id'] ?>"><?= e($p['name']) ?></option><?php endforeach ?>
+                  <?php foreach ($ports as $p): if (!isset($dests[$p['id']])) continue; ?><option value="<?= (int) $p['id'] ?>"><?= e($p['name']) ?></option><?php endforeach ?>
                 </select>
               </div>
               <div class="col-7">
                 <label class="form-label" for="date"><?= icon('calendar-event') ?> Date</label>
-                <input class="form-control" type="date" id="date" name="date" value="<?= date('Y-m-d') ?>" min="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d', strtotime('+60 days')) ?>">
+                <input class="form-control" type="date" id="date" name="date" value="<?= e($firstDay) ?>" min="<?= e($firstDay) ?>" max="<?= date('Y-m-d', strtotime('+60 days')) ?>">
               </div>
               <div class="col-5">
                 <label class="form-label" for="pax"><?= icon('people') ?> Pax</label>

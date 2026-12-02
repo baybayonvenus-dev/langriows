@@ -8,27 +8,33 @@ $query = fn(array $change) => $base . '?' . http_build_query(array_filter(
 $heading = ($from ? $portName[$from] ?? 'Any port' : 'All ports') . ($to ? ' → ' . ($portName[$to] ?? 'any port') : '');
 $cutoff = (int) $settings['online_cutoff_minutes'];
 $bookBase = '/me/book/';
+// Only ports with trips are offered (JS narrows To by From), and the strip lists only days with trips: every search has results.
+$origins = array_flip(array_column($pairs, 0));
+$dests = array_flip(array_column($pairs, 1));
+$days = array_keys($counts);
+$at = (int) array_search($date->format('Y-m-d'), $days);
+$strip = array_slice($days, max(0, min($at - 3, count($days) - 7)), 7);
 ?>
-<form class="card-sc card-pad filter-card" method="get" action="<?= e($base) ?>">
+<form class="card-sc card-pad filter-card" method="get" action="<?= e($base) ?>" data-routes="<?= e(json_encode($pairs)) ?>">
   <div class="row g-3 align-items-end filter-row">
     <div class="col-6 col-lg-3">
       <label class="form-label" for="f-from"><?= icon('geo-alt') ?> From</label>
       <select class="form-select" id="f-from" name="from">
         <option value="">Any port</option>
-        <?php foreach ($ports as $p): ?><option value="<?= (int) $p['id'] ?>"<?= $from === (int) $p['id'] ? ' selected' : '' ?>><?= e($p['name']) ?></option><?php endforeach ?>
+        <?php foreach ($ports as $p): if (!isset($origins[$p['id']]) && $from !== (int) $p['id']) continue; ?><option value="<?= (int) $p['id'] ?>"<?= $from === (int) $p['id'] ? ' selected' : '' ?>><?= e($p['name']) ?></option><?php endforeach ?>
       </select>
     </div>
     <div class="col-6 col-lg-3">
       <label class="form-label" for="f-to"><?= icon('pin-map') ?> To</label>
       <select class="form-select" id="f-to" name="to">
         <option value="">Any port</option>
-        <?php foreach ($ports as $p): ?><option value="<?= (int) $p['id'] ?>"<?= $to === (int) $p['id'] ? ' selected' : '' ?>><?= e($p['name']) ?></option><?php endforeach ?>
+        <?php foreach ($ports as $p): if (!isset($dests[$p['id']]) && $to !== (int) $p['id']) continue; ?><option value="<?= (int) $p['id'] ?>"<?= $to === (int) $p['id'] ? ' selected' : '' ?>><?= e($p['name']) ?></option><?php endforeach ?>
       </select>
     </div>
     <div class="col-7 col-lg-3">
       <label class="form-label" for="f-date"><?= icon('calendar-event') ?> Date</label>
       <input class="form-control" type="date" id="f-date" name="date" value="<?= $date->format('Y-m-d') ?>"
-             min="<?= $today->format('Y-m-d') ?>" max="<?= $today->modify('+60 days')->format('Y-m-d') ?>">
+             min="<?= e($days[0] ?? $today->format('Y-m-d')) ?>" max="<?= $today->modify('+60 days')->format('Y-m-d') ?>">
     </div>
     <div class="col-5 col-lg-1">
       <label class="form-label" for="f-pax"><?= icon('people') ?> Pax</label>
@@ -42,19 +48,20 @@ $bookBase = '/me/book/';
   </div>
 </form>
 
+<?php if ($strip): ?>
 <nav class="date-strip my-4" aria-label="Pick a date">
-  <?php for ($i = 0; $i < 7; $i++):
-      $d = $stripStart->modify("+{$i} days");
-      $key = $d->format('Y-m-d');
-      $n = (int) ($counts[$key] ?? 0);
+  <?php foreach ($strip as $key):
+      $d = new DateTimeImmutable($key);
+      $n = (int) $counts[$key];
       $on = $key === $date->format('Y-m-d'); ?>
     <a class="date-chip<?= $on ? ' active' : '' ?>" href="<?= e($query(['date' => $key])) ?>"<?= $on ? ' aria-current="date"' : '' ?>>
       <small><?= $key === $today->format('Y-m-d') ? 'Today' : $d->format('D') ?></small>
       <strong><?= $d->format('M j') ?></strong>
-      <span class="count"><?= $n ? $n . ' trip' . ($n === 1 ? '' : 's') : 'No trips' ?></span>
+      <span class="count"><?= $n . ' trip' . ($n === 1 ? '' : 's') ?></span>
     </a>
-  <?php endfor ?>
+  <?php endforeach ?>
 </nav>
+<?php else: ?><div class="my-4"></div><?php endif ?>
 
 <div class="row g-4">
   <div class="col-lg-8 trip-results">
@@ -73,11 +80,11 @@ $bookBase = '/me/book/';
     <?php elseif (!$trips): ?>
       <div class="card-sc empty">
         <span class="icon-tile icon-tile-lg"><?= icon('calendar-x') ?></span>
-        <h2>No trips on this date</h2>
-        <p>Today's trips may have left. Try the next day.</p>
+        <h2>No trips on this route</h2>
+        <p><?= $pax > 1 ? "No trip has {$pax} seats left. Try fewer passengers or another port." : 'Try another port.' ?></p>
         <div class="d-flex gap-2 justify-content-center flex-wrap">
-          <a class="btn btn-primary" href="<?= e($query(['date' => $date->modify('+1 day')->format('Y-m-d')])) ?>">Next day <?= icon('arrow-right') ?></a>
-          <?php if ($from || $to): ?><a class="btn btn-outline-primary" href="<?= e($query(['from' => null, 'to' => null])) ?>"><?= icon('globe2') ?>All ports</a><?php endif ?>
+          <?php if ($from || $to): ?><a class="btn btn-primary" href="<?= e($query(['from' => null, 'to' => null])) ?>"><?= icon('globe2') ?>All ports</a><?php endif ?>
+          <?php if ($pax > 1): ?><a class="btn btn-outline-primary" href="<?= e($query(['pax' => 1])) ?>"><?= icon('person') ?>1 passenger</a><?php endif ?>
         </div>
       </div>
     <?php else: ?>

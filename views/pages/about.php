@@ -8,7 +8,7 @@
       <span class="icon-tile icon-tile-lg"><?= icon('info-circle') ?></span>
       <div>
         <h1 class="mb-0">About SakayCaluya</h1>
-        <p class="mb-0">Linking Caluya's islands to Panay and Boracay.</p>
+        <p class="mb-0">Linking Caluya's islands to Panay.</p>
       </div>
     </div>
   </div>

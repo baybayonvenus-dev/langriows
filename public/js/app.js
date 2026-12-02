@@ -156,6 +156,20 @@ document.addEventListener('DOMContentLoaded', () => {
     timer = setInterval(tick, 1000);
   });
 
+  // Search forms: To lists only ports with trips from the picked From, so every search has results
+  $$('form[data-routes]').forEach((form) => {
+    const pairs = JSON.parse(form.dataset.routes || '[]');
+    const { from, to } = form.elements;
+    if (!from || !to || from.type === 'hidden') return;
+    const sync = () => {
+      const ok = new Set(pairs.filter(([f]) => !from.value || String(f) === from.value).map(([, t]) => String(t)));
+      [...to.options].forEach((o) => { if (o.value) o.hidden = o.disabled = !ok.has(o.value) || o.value === from.value; });
+      if (to.selectedOptions[0]?.disabled) to.value = '';
+    };
+    from.addEventListener('change', sync);
+    sync();
+  });
+
   // Date strip on phones: start scrolled to the picked day
   const activeDay = $('.date-strip .date-chip.active');
   if (activeDay) activeDay.parentElement.scrollLeft = Math.max(0, activeDay.offsetLeft - activeDay.parentElement.offsetLeft - 16);

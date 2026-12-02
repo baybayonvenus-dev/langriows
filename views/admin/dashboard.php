@@ -10,7 +10,7 @@ $statusTone = ['scheduled' => ['blue', 'calendar-check'], 'boarding' => ['amber'
   <a class="btn btn-primary" href="/admin/trips"><?= icon('qr-code-scan') ?>Start check-in</a>
 </div>
 
-<div class="a-metrics">
+<div class="a-metrics<?= $admin ? '' : ' a-metrics-4' ?>"><?php /* staff: 4 cards in one row; admin: 6 cards as 3 + 3 */ ?>
   <a class="a-metric" href="/admin/trips"><span class="a-metric-icon tone-blue"><?= icon('water') ?></span><div><strong><?= (int) $m['trips_today'] ?></strong><span>Trips today</span></div></a>
   <a class="a-metric" href="/admin/trips"><span class="a-metric-icon tone-green"><?= icon('people-fill') ?></span><div><strong><?= (int) $m['pax_today'] ?></strong><span>Passengers today</span></div></a>
   <a class="a-metric" href="/admin/bookings"><span class="a-metric-icon tone-amber"><?= icon('ticket-perforated') ?></span><div><strong><?= (int) $m['bookings_today'] ?></strong><span>Bookings today</span></div></a>

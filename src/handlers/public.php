@@ -1,11 +1,23 @@
 <?php
 declare(strict_types=1);
 
+/** SQL filter on trip_availability `ta`: still open for online booking. */
+const BOOKABLE_TRIP = "ta.status = 'scheduled' and ta.departure_at > now() + make_interval(mins => app.setting_int('online_cutoff_minutes'))";
+
 /** Route photo for a destination port (public/img/route-<port>.webp). */
 function route_photo(string $port): string
 {
     $file = 'route-' . slug($port) . '.webp';
     return is_file(ROOT . '/public/img/' . $file) ? $file : 'route-caluya.webp';
+}
+
+/** [origin_port_id, destination_port_id, first day with a trip] for every pair someone can book online in the next 60 days. */
+function trip_pairs(): array
+{
+    return q("select ta.origin_port_id, ta.destination_port_id, min(to_char(ta.departure_at at time zone 'Asia/Manila', 'YYYY-MM-DD'))
+              from app.trip_availability ta join app.routes r on r.id = ta.route_id and r.is_active
+              where " . BOOKABLE_TRIP . " and ta.seats_left > 0 and ta.departure_at < now() + interval '61 days'
+              group by 1, 2")->fetchAll(PDO::FETCH_NUM);
 }
 
 function active_advisories(): array
@@ -19,20 +31,26 @@ function page_home(): void
 {
     $data = try_db(fn() => [
         'ports'  => q('select id, name from app.ports where is_active order by name')->fetchAll(),
-        'routes' => q("select r.origin_port_id, r.destination_port_id, o.name as origin, d.name as destination,
-                              v.name as via, r.duration_minutes, r.base_fare_centavos,
-                              (select min(t.departure_at) from app.trips t
-                               where t.route_id = r.id and t.status = 'scheduled' and t.departure_at > now()) as next_departure
-                       from app.routes r
-                       join app.ports o on o.id = r.origin_port_id
-                       join app.ports d on d.id = r.destination_port_id
-                       left join app.ports v on v.id = r.via_port_id
-                       where r.is_active and o.name = 'Caluya'
-                       order by r.base_fare_centavos desc, d.name
+        'pairs'  => trip_pairs(),
+        // Only routes with a trip someone can still book online.
+        'routes' => q("select * from (
+                         select r.origin_port_id, r.destination_port_id, o.name as origin, d.name as destination,
+                                v.name as via, r.duration_minutes, r.base_fare_centavos,
+                                (select ta.departure_at from app.trip_availability ta
+                                 where ta.route_id = r.id and " . BOOKABLE_TRIP . " and ta.seats_left > 0
+                                 order by ta.departure_at limit 1) as next_departure
+                         from app.routes r
+                         join app.ports o on o.id = r.origin_port_id
+                         join app.ports d on d.id = r.destination_port_id
+                         left join app.ports v on v.id = r.via_port_id
+                         where r.is_active and o.name = 'Caluya'
+                       ) x
+                       where next_departure is not null
+                       order by base_fare_centavos desc, destination
                        limit 6")->fetchAll(),
         'boats'  => q("select name, type, passenger_capacity, photo_path, amenities from app.boats
                        where status = 'active' order by passenger_capacity desc limit 3")->fetchAll(),
-    ], ['ports' => [], 'routes' => [], 'boats' => []]);
+    ], ['ports' => [], 'pairs' => [], 'routes' => [], 'boats' => []]);
 
     view('pages/home', ['title' => 'Book Boat Trips', 'advisories' => active_advisories()] + $data);
 }
@@ -48,29 +66,43 @@ function schedule_data(): array
     $to = filter_var($_GET['to'] ?? null, FILTER_VALIDATE_INT) ?: null;
     $pax = min(10, max(1, (int) ($_GET['pax'] ?? 1)));
 
-    $stripStart = $date->modify('-3 days') < $today ? $today : $date->modify('-3 days');
-    $stripEnd = $stripStart->modify('+7 days');
     $portFilter = '(?::bigint is null or %1$s.origin_port_id = ?::bigint) and (?::bigint is null or %1$s.destination_port_id = ?::bigint)';
 
-    $data = try_db(fn() => [
-        'ok'     => true,
-        'ports'  => q('select id, name from app.ports where is_active order by name')->fetchAll(),
-        'trips'  => q('select ta.*, b.amenities from app.trip_availability ta join app.boats b on b.id = ta.boat_id
-                       where ta.departure_at >= ?::timestamptz and ta.departure_at < ?::timestamptz and ' . sprintf($portFilter, 'ta') . '
-                       order by ta.departure_at',
-            [$date->format(DATE_ATOM), $date->modify('+1 day')->format(DATE_ATOM), $from, $from, $to, $to])->fetchAll(),
-        'counts' => q("select to_char(t.departure_at at time zone 'Asia/Manila', 'YYYY-MM-DD'), count(*)
-                       from app.trips t join app.routes r on r.id = t.route_id
-                       where t.status <> 'cancelled' and t.departure_at >= ?::timestamptz and t.departure_at < ?::timestamptz
-                         and " . sprintf($portFilter, 'r') . '
-                       group by 1',
-            [$stripStart->format(DATE_ATOM), $stripEnd->format(DATE_ATOM), $from, $from, $to, $to])->fetchAll(PDO::FETCH_KEY_PAIR),
-        'fares'  => q('select code, label, discount_percent, requires_id, min_age, max_age from app.fare_types where is_active order by sort_order')->fetchAll(),
-        'settings' => q('select key, value from app.settings')->fetchAll(PDO::FETCH_KEY_PAIR),
-    ], ['ok' => false, 'ports' => [], 'trips' => [], 'counts' => [], 'fares' => [], 'settings' => []]);
+    $data = try_db(function () use (&$date, $today, $tz, $pax, $from, $to, $portFilter) {
+        // Trips per day (Manila dates) for the next 60 days. Unavailable trips (closed, sold out for this many pax,
+        // cancelled, route off) are left out, so every day listed has a trip that can be booked.
+        $counts = q("select to_char(ta.departure_at at time zone 'Asia/Manila', 'YYYY-MM-DD'), count(*)
+                     from app.trip_availability ta join app.routes r on r.id = ta.route_id and r.is_active
+                     where " . BOOKABLE_TRIP . " and ta.seats_left >= ?::int and ta.departure_at < ?::timestamptz
+                       and " . sprintf($portFilter, 'ta') . '
+                     group by 1 order by 1',
+            [$pax, $today->modify('+61 days')->format(DATE_ATOM), $from, $from, $to, $to])->fetchAll(PDO::FETCH_KEY_PAIR);
+
+        // No trips on the picked day: show the next day with trips (or the last one), so a search always has results.
+        $days = array_keys($counts);
+        if ($days && !isset($counts[$date->format('Y-m-d')])) {
+            $next = array_values(array_filter($days, fn($d) => $d > $date->format('Y-m-d')))[0] ?? end($days);
+            $date = DateTimeImmutable::createFromFormat('!Y-m-d', $next, $tz);
+        }
+
+        return [
+            'ok'     => true,
+            'ports'  => q('select id, name from app.ports where is_active order by name')->fetchAll(),
+            'pairs'  => trip_pairs(),
+            'counts' => $counts,
+            'trips'  => q('select ta.*, b.amenities from app.trip_availability ta join app.boats b on b.id = ta.boat_id
+                           join app.routes r on r.id = ta.route_id and r.is_active
+                           where ' . BOOKABLE_TRIP . ' and ta.seats_left >= ?::int
+                             and ta.departure_at >= ?::timestamptz and ta.departure_at < ?::timestamptz and ' . sprintf($portFilter, 'ta') . '
+                           order by ta.departure_at',
+                [$pax, $date->format(DATE_ATOM), $date->modify('+1 day')->format(DATE_ATOM), $from, $from, $to, $to])->fetchAll(),
+            'fares'  => q('select code, label, discount_percent, requires_id, min_age, max_age from app.fare_types where is_active order by sort_order')->fetchAll(),
+            'settings' => q('select key, value from app.settings')->fetchAll(PDO::FETCH_KEY_PAIR),
+        ];
+    }, ['ok' => false, 'ports' => [], 'pairs' => [], 'trips' => [], 'counts' => [], 'fares' => [], 'settings' => []]);
     $data['settings'] += ['online_cutoff_minutes' => 60, 'hold_minutes' => 15, 'cancel_cutoff_hours' => 24, 'cancel_fee_percent' => 10];
 
-    return ['date' => $date, 'today' => $today, 'stripStart' => $stripStart, 'from' => $from, 'to' => $to, 'pax' => $pax] + $data;
+    return ['date' => $date, 'today' => $today, 'from' => $from, 'to' => $to, 'pax' => $pax] + $data;
 }
 
 function page_schedules(): void

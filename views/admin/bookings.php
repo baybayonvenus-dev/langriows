@@ -20,18 +20,17 @@ $url = fn(array $c) => '/admin/bookings?' . http_build_query(array_filter(['q' =
   <?php if (!$rows): ?><div class="a-empty"><?= icon('inbox') ?>No bookings match.</div><?php endif ?>
   <div class="a-table-wrap">
     <table class="a-table">
-      <thead><tr><th>Booking</th><th>Trip</th><th>Departure</th><th>Pax</th><th>Total</th><th>Status</th><th>Booked</th></tr></thead>
+      <thead><tr><th>Booking</th><th>Trip</th><th class="text-center">Pax</th><th class="text-end">Total</th><th>Status</th><th class="text-end">Booked</th></tr></thead>
       <tbody>
         <?php foreach ($rows as $b): $v = booking_view($b, []); ?>
           <tr class="row-link" data-href="/admin/bookings/<?= e($b['reference']) ?>">
             <td data-label="Booking"><div class="who"><span class="avatar avatar-xs"><?= e(initials((string) $b['customer'])) ?></span>
               <div><strong><?= e($b['customer']) ?></strong><small><a href="/admin/bookings/<?= e($b['reference']) ?>"><?= e($b['reference']) ?></a> · <?= icon($b['channel'] === 'counter' ? 'shop' : 'globe2') ?> <?= e($b['email'] ?? 'Walk-in') ?></small></div></div></td>
-            <td data-label="Trip"><?= e($b['origin']) ?> → <?= e($b['destination']) ?></td>
-            <td data-label="Departure"><?= e(ph_time($b['departure_at'], 'M j, g:i A')) ?></td>
-            <td data-label="Pax"><?= icon('people') ?> <?= (int) $b['pax_count'] ?></td>
-            <td data-label="Total"><strong><?= money($b['total_centavos']) ?></strong></td>
+            <td data-label="Trip"><div class="who"><div><strong><?= e($b['origin']) ?> → <?= e($b['destination']) ?></strong><small><?= icon('calendar-event') ?> <?= e(ph_time($b['departure_at'], 'M j, g:i A')) ?></small></div></div></td>
+            <td data-label="Pax" class="text-center text-nowrap"><?= icon('people') ?> <?= (int) $b['pax_count'] ?></td>
+            <td data-label="Total" class="text-end text-nowrap"><strong class="text-dark"><?= money($b['total_centavos']) ?></strong></td>
             <td data-label="Status"><?= pill($v['tone'], $v['label'], $v['icon']) ?></td>
-            <td data-label="Booked"><small class="text-muted"><?= e(time_ago($b['created_at'])) ?></small></td>
+            <td data-label="Booked" class="text-end text-nowrap"><small class="text-muted"><?= icon('clock') ?> <?= e(time_ago($b['created_at'])) ?></small></td>
           </tr>
         <?php endforeach ?>
       </tbody>
